@@ -26,6 +26,8 @@ ZIP 전체를 **새 폴더**에 풀고 `Start_FC_Manager.cmd`를 실행하세요
 python packaging/build_windows.py --output dist
 ```
 
+다음 배포부터 버전 표시는 `3.4 → 3.4.1 → … → 3.4.9 → 3.5` 순서로 올립니다. 자동 업데이트용 패키지 번호는 세 자리를 사용하므로 `3.4` 표시에 대응하는 내부 번호는 `3.4.0`입니다.
+
 저장된 훈련코치 화면도 따로 재현할 수 있습니다. [Python 판독기 사용법](coach_reader/README.md)
 
 ## PowerShell 배포판 및 이전 변경 내역

@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from zipfile import ZipFile
 
-from . import __version__
+from . import __version__, display_version
 
 
 @contextmanager
@@ -121,7 +121,7 @@ class Context:
         self.events.put(("notify", (title, message)))
 
     def report(self, reason, image=None):
-        text = (f"FC Manager Python {__version__}\n생성 시각 {datetime.now():%Y-%m-%d %H:%M:%S}\n"
+        text = (f"FC Manager Python {display_version(__version__)}\n생성 시각 {datetime.now():%Y-%m-%d %H:%M:%S}\n"
                 f"마지막 상태 {reason}\nWindows {platform.version()}\nPython {platform.python_version()}\n")
         if self.last_size:
             text += f"최근 캡처 {self.last_size[0]}×{self.last_size[1]}\n"

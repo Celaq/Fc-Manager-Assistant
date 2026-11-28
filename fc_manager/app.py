@@ -7,7 +7,7 @@ from queue import Empty, Queue
 import tkinter as tk
 from tkinter import filedialog, font, messagebox, ttk
 
-from . import __version__, update
+from . import __version__, display_version, update
 from .coach_ui import build_coach_page
 from .controller import Controller, Options
 from .discord import DiscordService
@@ -54,14 +54,14 @@ class Desktop:
         self.active = ""
         self.history = {}
         self.install_root = Path(os.environ["FC_MANAGER_HOME"]) if os.environ.get("FC_MANAGER_HOME") else None
-        self.discord = DiscordService(data, self.remote_status, self.remote_command, self.ctx.log, version=__version__)
+        self.discord = DiscordService(data, self.remote_status, self.remote_command, self.ctx.log, version=display_version(__version__))
         self.status = tk.StringVar(root, "대기 중")
         self.info = tk.StringVar(root)
         self.progress = tk.StringVar(root)
         self.game_only = tk.BooleanVar(root, True)
         self.points = tk.StringVar(root, "시작점수 미확인")
         self.reservation = tk.StringVar(root, "예약 없음")
-        self.release_status = tk.StringVar(root, f"Python {__version__}")
+        self.release_status = tk.StringVar(root, f"Python {display_version(__version__)}")
         self.parking = tk.BooleanVar(root)
         self.target, self.minimum = tk.StringVar(root, "4000"), tk.StringVar(root, "3500")
         self.floor_enabled, self.limit_enabled = tk.BooleanVar(root), tk.BooleanVar(root)
@@ -72,14 +72,14 @@ class Desktop:
         self.window()
         self.display_snapshot(self.state)
         root.protocol("WM_DELETE_WINDOW", self.close)
-        self.ctx.log(f"FC Manager Python {__version__} 시작")
+        self.ctx.log(f"FC Manager Python {display_version(__version__)} 시작")
         self.root.after(60, self.poll)
         if self.install_root:
             self.root.after(1800, self.check_update)
 
     def window(self):
         r = self.root
-        r.title(f"FC Manager {__version__} · Python")
+        r.title(f"FC Manager {display_version(__version__)} · Python")
         r.geometry("1000x740")
         r.minsize(870, 640)
         setup_style(r)
@@ -400,8 +400,8 @@ class Desktop:
         elif name == "release":
             self.checking = False
             self.available_release = value
-            self.release_status.set(f"새 버전 {value.version}" if value else f"최신 버전 · Python {__version__}")
-            self.update_button.configure(text=f"v{value.version} 설치" if value else "업데이트 확인")
+            self.release_status.set(f"새 버전 {display_version(value.version)}" if value else f"최신 버전 · Python {display_version(__version__)}")
+            self.update_button.configure(text=f"v{display_version(value.version)} 설치" if value else "업데이트 확인")
             self.buttons()
         elif name == "installed":
             self.installing = False

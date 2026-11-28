@@ -3,7 +3,7 @@ from contextlib import closing
 import sys
 from pathlib import Path
 
-from . import __version__
+from . import __version__, display_version
 
 
 def main(argv=None):
@@ -12,7 +12,7 @@ def main(argv=None):
         from .discord_watch import main as watch
         return watch(argv[1:])
     parser = argparse.ArgumentParser(description="FC 온라인 감독모드 도우미 (Windows)")
-    parser.add_argument("--version", action="version", version=f"FC Manager Python {__version__}")
+    parser.add_argument("--version", action="version", version=f"FC Manager Python {display_version(__version__)}")
     parser.add_argument("--data-dir", type=Path, help="설정·전적 폴더 (기존 도우미 폴더 사용 가능)")
     parser.add_argument("--assets", type=Path, help="templates와 templates_2560이 있는 폴더")
     args = parser.parse_args(argv)
