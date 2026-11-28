@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "channel": "python-windows-x64",
-  "version": "3.3.8",
-  "url": "https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v3.3.8_win64.zip",
-  "sha256": "1c91e7284aa182fdfd4167d38cbc7e65c89acb5fcf0c0d2672e205be3461670a",
-  "notes": "시작 버튼이나 F9를 누르면 실행 중인 FC 온라인 창을 앞으로 가져온 뒤 감독모드를 시작합니다. 최소화된 창은 복원하고, 전환이 늦으면 자동으로 다시 시도합니다."
+  "version": "3.3.9",
+  "url": "https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v3.3.9_win64.zip",
+  "sha256": "147d1a6652b62727b4d353dffbe53d62b98ed611823cb2babd2a96df301eb6b6",
+  "notes": "감독모드 시작과 시작 후 매 20판, 설정 판수 완료 알림을 개인 Discord 웹훅으로 보냅니다. 미전송 이유는 실행 기록에 표시합니다."
 }

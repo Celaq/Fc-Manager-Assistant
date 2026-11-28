@@ -308,7 +308,7 @@ class Desktop:
     def display_snapshot(self, state):
         self.state = state
         s = state["session"]
-        self.info.set(f"이번 실행 {s['Count']}판 · {s['Win']}승 {s['Draw']}무 {s['Loss']}패"
+        self.info.set(f"도우미 실행 후 {s['Count']}판 · {s['Win']}승 {s['Draw']}무 {s['Loss']}패"
                       f"     오늘 {state['today']['Count']}판 · 누적 {state['total']['Count']}판"
                       f"     입력 {state['actions']}회 · 일시정지 {state['pauses']}회 · 점수 샘플 {state['samples']}장")
         self.points.set(f"현재 {state['rank']}점" if state["rank"] is not None else "시작점수 미확인")
@@ -352,7 +352,7 @@ class Desktop:
     def show_notes(self):
         release = self.available_release
         notes = release.notes if release else (
-            "시작 버튼이나 F9를 누르면 실행 중인 FC 온라인 창을 앞으로 가져온 뒤 감독모드를 시작합니다. 최소화된 게임 창도 복원합니다.")
+            "감독모드 시작, 시작 후 매 20판, 설정 판수 완료를 개인 Discord 웹훅으로 알립니다. 미전송 사유는 실행 기록에서 확인할 수 있습니다.")
         messagebox.showinfo("변경 내용", notes, parent=self.root)
 
     def check_update(self):

@@ -104,7 +104,7 @@ class DiscordService:
                         raise ValueError()
                     self.webhook, self.cipher = webhook, cipher
                     self.enabled = settings.get("DiscordEnabled") is True
-                    self.personal_status = "암호화하여 저장된 웹훅을 불러왔습니다."
+                    self.personal_status = "알림 사용 중" if self.enabled else "저장됨 · 알림 꺼짐"
             except (ValueError, OSError, TypeError):
                 self.personal_status = "설정을 읽지 못했습니다. 웹훅을 다시 저장하세요."
         if self.device_path.exists():
@@ -152,9 +152,14 @@ class DiscordService:
                 self._cancel("report")
 
     def notify(self, title, message, force=False):
-        if not self.closed and (self.enabled or force) and self.webhook:
-            self.notifications.append(Delivery(io.webhook_body(title, message),
-                                               url=self.webhook, title=title))
+        if self.closed:
+            return
+        if not self.webhook or not (self.enabled or force):
+            reason = "개인 웹훅 설정을 확인하세요" if not self.webhook else "감독모드 알림 꺼짐"
+            self.log(f"Discord 알림 미전송 · {title} · {reason}")
+            return
+        self.notifications.append(Delivery(io.webhook_body(title, message),
+                                           url=self.webhook, title=title))
 
     def _start(self, lane, url, body, timeout, item=None, token=None):
         exchange = self.exchange(url, body, token=token, timeout=timeout)
@@ -293,13 +298,15 @@ class DiscordService:
         if 200 <= code < 300:
             self.log(f"Discord 알림을 보냈습니다 · {item.title}")
             self.personal_status = f"최근 알림 전송 성공 · {datetime.now():%H:%M:%S}"
+            if not self.enabled:
+                self.personal_status += " · 감독모드 알림 꺼짐"
         elif item.tries < 3:
             item.due = self.clock() + 2**item.tries
             self.notifications.append(item)
-            self.log(f"Discord 알림 재시도 {item.tries}/2 · HTTP {code}")
+            self.log(f"Discord 알림 재시도 {item.tries}/2 · HTTP {code} · {item.title}")
         else:
             self.personal_status = "최근 알림 전송 실패 · 웹훅/인터넷 확인"
-            self.log(f"Discord 알림 전송 실패 · HTTP {code}")
+            self.log(f"Discord 알림 전송 실패 · HTTP {code} · {item.title}")
 
     def _report_done(self, item, code, obj):
         if code == 200 and obj.get("delivered") is True:

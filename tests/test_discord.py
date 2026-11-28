@@ -158,6 +158,19 @@ class DiscordTests(unittest.TestCase):
         service.close()
         self.assertTrue((self.root / "clean").is_file())
 
+    def test_skipped_personal_alert_records_reason_without_sending(self):
+        self.service.notify("FC 감독모드 시작", "일반")
+        self.assertTrue(any("개인 웹훅" in line and "감독모드 시작" in line for line in self.logs))
+        self.service.save_webhook(WEBHOOK, False)
+        self.service.notify("FC 감독모드 20판 진행 알림", "20판")
+        self.assertIn("알림 꺼짐", self.logs[-1])
+        self.service.tick()
+        self.assertEqual(self.http.requests, [])
+        self.service.notify("테스트 알림", "연결 확인", force=True)
+        self.service.tick()
+        self.finish("personal")
+        self.assertIn("알림 꺼짐", self.service.personal_status)
+
     def test_snapshot_consent_manual_report_receipt_and_retry(self):
         self.pair()
         self.finish("poll")

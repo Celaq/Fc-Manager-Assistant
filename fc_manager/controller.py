@@ -105,15 +105,19 @@ class Controller:
             self.manager.confirm_rank(first)
         return first
 
-    def _start_manager(self, *, focus=False):
+    def _start_manager(self, *, manual=False):
         o = self.options
-        if focus:
+        if manual and (not self.maintenance.armed or self.game.game_present()):
             self.game.focus_game(on_wait=self.ctx.log)
             if self.ctx.stop_requested():
                 raise InterruptedError("감독모드 시작을 중지했습니다.")
         self.manager.start(parking=o.parking, target=o.target, minimum=o.minimum, limit=o.limit)
         if not self.manager.running:
             raise ValueError(self.manager.status)
+        if manual:
+            mode = f"주차 모드 · 목표 {o.target}점" if o.parking else "일반 모드"
+            limit = f"설정 {o.limit}판" if o.limit else "판수 제한 없음"
+            self.ctx.notify("FC 감독모드 시작", f"{mode} · {limit}")
 
     def _work(self, kind, payload):
         message = ""
@@ -161,7 +165,7 @@ class Controller:
             try:
                 if action == "start" and self.maintenance.armed and not self.manager.running:
                     self.options = value
-                    self._start_manager(focus=self.game.game_present())
+                    self._start_manager(manual=True)
                     self.maintenance.interrupted = not self.game.game_present()
                 elif action == "finish" and self.manager.running:
                     self.manager.toggle_finish()
@@ -188,7 +192,7 @@ class Controller:
         if reservation:
             self.maintenance.arm(reservation, running=False)
         else:
-            self._start_manager(focus=True)
+            self._start_manager(manual=True)
         while not self.ctx.stop_requested() and (self.manager.running or self.maintenance.armed):
             now = monotonic()
             self._controls()

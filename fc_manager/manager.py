@@ -99,7 +99,7 @@ class Manager:
     def summary(self):
         s = self.stats.session
         info = (
-            f"이번 실행 {s['Count']}판 ({s['Win']}승 {s['Draw']}무 {s['Loss']}패 · 미분류 {s['Unclassified']})"
+            f"도우미 실행 후 {s['Count']}판 ({s['Win']}승 {s['Draw']}무 {s['Loss']}패 · 미분류 {s['Unclassified']})"
             f" · 오늘 {self.stats.today['Count']}판 · 전체 {self.stats.total['Count']}판"
         )
         if self.parking and self.current_rank is not None:
@@ -236,8 +236,10 @@ class Manager:
             self.finish_after = self.required_finish = True
         score = f"{sample.score[0]}:{sample.score[1]}" if sample.score else "미분류"
         self.ctx.log(f"경기 완료 {score} ({result}) · {self.summary()}")
-        if self.stats.session["Count"] % 20 == 0:
-            self.ctx.notify("FC 감독모드 20판 진행 알림", self.summary())
+        if self.limit and self.run_count == self.limit:
+            self.ctx.notify(f"FC 감독모드 설정 {self.limit}판 완료", self.summary())
+        elif self.run_count % 20 == 0:
+            self.ctx.notify(f"FC 감독모드 {self.run_count}판 진행 알림", self.summary())
         # Verify 'Next' is still visible in the settled result before advancing.
         match = self.detector.detect(image, ref, self.clock(), self.last)
         if match and match.button == REWARD:

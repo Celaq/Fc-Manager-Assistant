@@ -154,6 +154,25 @@ class ManagerRunTests(unittest.TestCase):
         self.now += delta
         self.manager.tick()
 
+    def test_progress_alert_counts_from_start_and_merges_with_limit(self):
+        m = self.manager
+        for completed, limit, expected in (
+                (18, 0, []), (19, 0, ["FC 감독모드 20판 진행 알림"]),
+                (39, 0, ["FC 감독모드 40판 진행 알림"]),
+                (19, 20, ["FC 감독모드 설정 20판 완료"]),
+                (4, 5, ["FC 감독모드 설정 5판 완료"])):
+            with self.subTest(completed=completed, limit=limit):
+                m.stop()
+                m.start(limit=limit)
+                m.result_counted = False
+                m.run_count = completed
+                m.stats.session["Count"] = completed + 1
+                self.ctx.notifications.clear()
+                self.tick(0.6)
+                self.tick(3.6)
+                self.tick(0.5)
+                self.assertEqual(self.ctx.notifications, expected)
+
     def test_real_reward_settles_scores_counts_once_and_stops_after_space(self):
         m = self.manager
         m.confirm_rank(3000)

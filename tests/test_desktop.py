@@ -84,6 +84,19 @@ class IntegrationTests(TestCase):
         start.assert_not_called()
         self.assertFalse(self.controller.manager.running)
 
+    def test_manager_start_notifies_once_after_success(self):
+        with patch.object(self.ctx, "notify") as notify:
+            self.game.focus_game = Mock(side_effect=RuntimeError("game unavailable"))
+            self.controller._work("manager", (Options(), None))
+            notify.assert_not_called()
+            self.game.focus_game.side_effect = None
+            self.game.game_present = lambda: True
+            with patch.object(self.controller.manager, "tick", side_effect=self.ctx.cancel.set):
+                self.controller._work("manager", (Options(limit=20), None))
+            notify.assert_called_once()
+            self.assertIn("감독모드 시작", notify.call_args.args[0])
+            self.assertIn("20판", notify.call_args.args[1])
+
     def test_explicit_start_in_armed_reservation_selects_running_game(self):
         self.controller.maintenance.arm(datetime.now(timezone.utc) + timedelta(hours=1))
         self.controller.commands.put(("start", Options()))
