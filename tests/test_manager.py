@@ -173,6 +173,14 @@ class ManagerRunTests(unittest.TestCase):
                 self.tick(0.5)
                 self.assertEqual(self.ctx.notifications, expected)
 
+    def test_summary_distinguishes_current_run_from_program_total(self):
+        self.manager.start()
+        self.manager.run_count = 20
+        self.manager.stats.session["Count"] = 25
+        summary = self.manager.summary()
+        self.assertIn("시작 후 20판", summary)
+        self.assertIn("도우미 실행 후 25판", summary)
+
     def test_real_reward_settles_scores_counts_once_and_stops_after_space(self):
         m = self.manager
         m.confirm_rank(3000)
@@ -196,6 +204,136 @@ class ManagerRunTests(unittest.TestCase):
         self.tick(0.6)
         self.assertEqual(m.run_count, 0)
         self.assertEqual(self.ctx.keys, ["space", "space"])
+
+    def test_result_with_dim_landmarks_and_readable_score_is_counted(self):
+        for x, y in ((480, 240), (640, 240)):
+            self.ctx.image.putpixel((x - 8, y - 31), (80, 80, 80))
+        self.manager.start()
+        self.tick(0.6)
+        self.assertIsNotNone(self.manager.pending)
+        self.tick(3.6)
+        self.assertEqual(self.manager.run_count, 1)
+        self.assertEqual(self.manager.stats.session["Win"], 1)
+        self.assertEqual(self.ctx.keys, ["space"])
+        self.tick(2)
+        self.assertEqual(self.manager.run_count, 1)
+
+    def test_twenty_matches_count_once_and_send_limit_notification(self):
+        from fc_manager.manager_vision import BUTTONS, Recognition
+        lobby = next(b for b in BUTTONS if b.file == "click_1")
+        for x, y in ((480, 240), (640, 240)):
+            self.ctx.image.putpixel((x - 8, y - 31), (80, 80, 80))
+        self.manager.start(limit=20)
+        for number in range(1, 21):
+            if number > 1:
+                self.manager._act(Recognition(lobby, 10, 20), self.ctx.image)
+            self.tick(2)
+            self.tick(3.6)
+            self.assertEqual(self.manager.run_count, number)
+            if number < 20:
+                self.tick(2)
+                self.assertEqual(self.manager.run_count, number)
+        self.assertEqual(self.manager.stats.session["Count"], 20)
+        self.assertEqual(self.ctx.notifications, ["FC 감독모드 설정 20판 완료"])
+        self.assertFalse(self.manager.running)
+
+    def test_dim_landmarks_without_score_do_not_count(self):
+        arr = np.asarray(self.ctx.image).copy()
+        arr[70:175, 500:760] = 0
+        for x, y in ((480, 240), (640, 240)):
+            arr[y - 31, x - 8] = 80
+        self.ctx.image = Image.fromarray(arr)
+        self.manager.start()
+        self.tick(0.6)
+        self.tick(4)
+        self.assertEqual(self.manager.run_count, 0)
+        self.assertFalse(self.ctx.keys)
+
+    def test_result_temporarily_obscured_is_rechecked_before_counting(self):
+        self.manager.start()
+        self.tick(0.6)
+        valid = self.ctx.image.copy()
+        hidden = np.asarray(valid).copy()
+        hidden[650:715, 950:1120] = 0
+        self.ctx.image = Image.fromarray(hidden)
+        self.tick(3.6)
+        self.assertEqual(self.manager.run_count, 0)
+        self.assertFalse(self.ctx.keys)
+        self.ctx.image = valid
+        self.tick(0.35)
+        self.assertEqual(self.manager.run_count, 1)
+        self.assertEqual(self.ctx.keys, ["space"])
+
+    def test_unreadable_score_is_counted_as_unclassified(self):
+        arr = np.asarray(self.ctx.image).copy()
+        arr[70:175, 500:760] = 0
+        self.ctx.image = Image.fromarray(arr)
+        self.manager.start()
+        self.tick(0.6)
+        self.tick(3.6)
+        for _ in range(12):
+            self.tick(0.3)
+        self.assertEqual(self.manager.run_count, 1)
+        self.assertEqual(self.manager.stats.session["Unclassified"], 1)
+
+    def test_unrecognized_result_sends_one_diagnostic_when_screen_persists(self):
+        arr = np.asarray(self.ctx.image).copy()
+        arr[70:175, 500:760] = 0
+        for x, y in ((480, 240), (640, 240)):
+            arr[y - 31, x - 8] = 80
+        self.ctx.image = Image.fromarray(arr)
+        self.ctx.report = Mock()
+        self.manager.start()
+        for _ in range(10):
+            self.tick(0.7)
+        self.assertEqual(self.manager.run_count, 0)
+        self.assertEqual(self.ctx.keys, [])
+        self.ctx.report.assert_called_once()
+        self.assertIn("경기 결과", self.ctx.report.call_args.args[0])
+
+    def test_tier_result_retries_ocr_before_advancing(self):
+        frame = np.zeros((759, 1296, 3), dtype=np.uint8)
+        put_label(frame, p.TIERRESULT)
+        self.ctx.image = client(frame)
+        with Image.open(self.ctx.assets / "templates" / "tier_result.png") as button:
+            self.ctx.image.paste(button, (975, 665))
+        self.manager.read_tier = Mock(side_effect=["", "강등"])
+        self.manager.start()
+        self.tick(0.6)
+        self.assertEqual(self.ctx.keys, [])
+        self.tick(0.5)
+        self.assertEqual(self.ctx.notifications, ["감독모드 강등"])
+        self.assertEqual(len(self.ctx.keys), 1)
+
+    def test_tier_alert_resets_for_new_match_even_if_result_was_missed(self):
+        from fc_manager.manager_vision import BUTTONS, Recognition
+        m = self.manager
+        m.start()
+        tier = next(b for b in BUTTONS if b.file == "tier_result")
+        lobby = next(b for b in BUTTONS if b.file == "click_1")
+        m._act(Recognition(tier, 10, 20, "승급"), self.ctx.image)
+        m._act(Recognition(tier, 10, 20, "승급"), self.ctx.image)
+        m._act(Recognition(lobby, 10, 20), self.ctx.image)
+        m._act(Recognition(tier, 10, 20, "강등"), self.ctx.image)
+        self.assertEqual(self.ctx.notifications, ["감독모드 승급", "감독모드 강등"])
+
+    def test_unreadable_tier_saves_and_reports_evidence_before_advancing(self):
+        frame = np.zeros((759, 1296, 3), dtype=np.uint8)
+        put_label(frame, p.TIERRESULT)
+        self.ctx.image = client(frame)
+        with Image.open(self.ctx.assets / "templates" / "tier_result.png") as button:
+            self.ctx.image.paste(button, (975, 665))
+        self.ctx.report = Mock()
+        self.manager.read_tier = Mock(return_value="")
+        self.manager.start()
+        self.tick(0.6)
+        for _ in range(5):
+            self.tick(0.5)
+        self.assertEqual(len(self.ctx.keys), 1)
+        self.assertNotIn("감독모드 승급", self.ctx.notifications)
+        reason, screenshot = self.ctx.report.call_args.args
+        self.assertIn("판독 실패", reason)
+        self.assertTrue(screenshot.is_file())
 
     def test_window_loss_during_sampling_and_stable_resume(self):
         m = self.manager

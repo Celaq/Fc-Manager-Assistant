@@ -56,6 +56,10 @@ def ocr_lines(image: Image.Image, language="ko-KR") -> list[str]:
 _RANK = re.compile(r"(?<!\d)(?:\d,\d{3}|\d{4})(?!\d)")
 _OUTCOME = r"(승급|승격|강등|잔류)"
 _SHORT_TIER = re.compile(r"(?:등급)?" + _OUTCOME + r"(?:성공|확정|완료)?")
+_RANKED_TIER = re.compile(
+    r"(?:슈퍼챔피언스|챔피언스|슈퍼챌린저|챌린저|월드클래스|프로|세미프로|유망주|아마추어)"
+    r"(?:[1-3]부)?(?:등급)?(?:으?로)?" + _OUTCOME + r"(?:성공|확정|완료)?"
+)
 _FULL_TIER = re.compile(
     r"(?:(?:슈퍼챔피언스|챔피언스|슈퍼챌린저|챌린저|월드클래스|프로|세미프로|유망주|아마추어)"
     r"(?:[1-3]부)?(?:등급)?(?:으)?로)?" + _OUTCOME +
@@ -76,7 +80,7 @@ def parse_tier(lines) -> str:
     outcomes = set()
     for line in lines:
         cleaned = re.sub(r"[\s.!。·「」\[\]()]", "", line)
-        match = _SHORT_TIER.fullmatch(cleaned) or _FULL_TIER.fullmatch(cleaned)
+        match = _SHORT_TIER.fullmatch(cleaned) or _RANKED_TIER.fullmatch(cleaned) or _FULL_TIER.fullmatch(cleaned)
         if match:
             outcome = match[1]
             outcomes.add("승급" if outcome == "승격" else outcome)

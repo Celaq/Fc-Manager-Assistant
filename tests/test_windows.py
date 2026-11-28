@@ -315,7 +315,9 @@ class OcrTests(unittest.TestCase):
     def test_tier_classification_ignores_noise_and_refuses_conflicts(self):
         for lines, expected in [(["등 급 승격 성공!"], "승급"), (["슈퍼챔피언스로 승급하셨습니다."], "승급"),
                                 (["강등되었습니다."], "강등"), (["잔류확정"], "잔류"),
-                                (["강등", "승급"], ""), (["승급까지 2승"], "")]:
+                                (["프로 1부로 승급"], "승급"), (["월드클래스 2부 강등"], "강등"),
+                                (["강등", "승급"], ""), (["승급까지 2승"], ""),
+                                (["프로 1부 승급까지 2승"], "")]:
             with self.subTest(lines=lines):
                 self.assertEqual(windows_ocr.parse_tier(lines), expected)
 

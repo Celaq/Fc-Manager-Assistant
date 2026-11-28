@@ -6,6 +6,7 @@ from ctypes import wintypes
 from collections import deque
 from datetime import datetime
 import http.client
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,7 @@ import tempfile
 import threading
 from urllib.parse import urlsplit
 import uuid
+from PIL import Image
 
 
 WEBHOOK = re.compile(r"https://(?:(?:canary|ptb)\.)?discord(?:app)?\.com/api/webhooks/[0-9]+/[A-Za-z0-9._-]+/?", re.ASCII | re.I)
@@ -175,12 +177,26 @@ def make_report(folder, reason, capture, version, saved=False):
     payload = {"id": uuid.uuid4().hex}
     if capture:
         path = Path(capture)
-        if path.is_file() and path.stat().st_size <= MAX_PNG:
-            with path.open("rb") as stream:
-                image = stream.read(MAX_PNG + 1)
+        if path.is_file():
+            reduced = path.stat().st_size > MAX_PNG
+            if reduced:
+                try:
+                    with Image.open(path) as source:
+                        if source.format != "PNG":
+                            raise ValueError("PNG 캡처가 아닙니다.")
+                        source.thumbnail((960, 540), Image.Resampling.LANCZOS)
+                        output = BytesIO()
+                        source.convert("RGB").save(output, format="PNG")
+                        image = output.getvalue()
+                except (OSError, ValueError, Image.DecompressionBombError):
+                    image = b""
+            else:
+                with path.open("rb") as stream:
+                    image = stream.read(MAX_PNG + 1)
             if valid_png(image):
                 payload["png"] = base64.b64encode(image).decode("ascii")
-                parts.append(f"첨부 캡처 · {path.name} · {datetime.fromtimestamp(path.stat().st_mtime):%Y-%m-%d %H:%M:%S}")
+                size_note = " · 축소 이미지" if reduced else ""
+                parts.append(f"첨부 캡처 · {path.name}{size_note} · {datetime.fromtimestamp(path.stat().st_mtime):%Y-%m-%d %H:%M:%S}")
 
     logs = folder / "logs"
     paths = (sorted((p for p in logs.glob("FCManager_*.log")

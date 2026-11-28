@@ -16,6 +16,8 @@ class ResultSampling:
     score_attempts: int = 0
     rank_attempts: int = 0
     last_rank: int | str | None = None
+    missing_until: float | None = None
+    initial_image: object | None = None
 
 
 class Manager:
@@ -34,6 +36,8 @@ class Manager:
         self.tier_samples = 0
         self.last_tier_sample = None
         self.last_alert = -float("inf")
+        self.last_result_report = -float("inf")
+        self.result_reports = 0
 
     def confirm_rank(self, points):
         if not isinstance(points, int) or not 1000 <= points <= 9999:
@@ -70,6 +74,8 @@ class Manager:
     def _reset_transient(self):
         self.last = {}
         self.pending = self.resync_first = self.resume_at = None
+        self.tier_wait = None
+        self.result_probe_since = None
         self.previous = self.last_button = None
         self.repeats = 0
         self.last_change = self.last_progress = self.repeated_since = self.due = self.clock()
@@ -99,7 +105,8 @@ class Manager:
     def summary(self):
         s = self.stats.session
         info = (
-            f"도우미 실행 후 {s['Count']}판 ({s['Win']}승 {s['Draw']}무 {s['Loss']}패 · 미분류 {s['Unclassified']})"
+            f"시작 후 {self.run_count}판 · 도우미 실행 후 {s['Count']}판"
+            f" ({s['Win']}승 {s['Draw']}무 {s['Loss']}패 · 미분류 {s['Unclassified']})"
             f" · 오늘 {self.stats.today['Count']}판 · 전체 {self.stats.total['Count']}판"
         )
         if self.parking and self.current_rank is not None:
@@ -206,10 +213,24 @@ class Manager:
 
     def _sample_result(self, image, ref):
         sample = self.pending
-        if not self._game_frame() or not is_reward(ref):
+        if not self._game_frame():
             self.pending = None
             self.ctx.log("결과 화면이 변경되어 경기 집계를 보류했습니다.")
             return
+        match = self.detector.detect(image, ref, self.clock(), {}) if is_reward(ref) else None
+        if match is None or match.button != REWARD:
+            now = self.clock()
+            if sample.missing_until is None:
+                sample.missing_until = now + 2
+            if now < sample.missing_until:
+                self.due = now + 0.25
+                return
+            self.pending = None
+            self.ctx.log("경기 결과 재확인 실패 · 판수 집계 보류")
+            if hasattr(self.ctx, "report"):
+                self.ctx.report("경기 결과 재확인 실패 · 판수 집계 보류", sample.initial_image)
+            return
+        sample.missing_until = None
         if sample.score is None and sample.score_attempts < 13:
             sample.score = read_score(ref)
             sample.score_attempts += 1
@@ -279,10 +300,19 @@ class Manager:
             self.stop()
             return
         if button == REWARD and not self.result_counted:
-            self.pending = ResultSampling()
+            self.pending = ResultSampling(initial_image=image.copy())
             self.status = "경기 결과 화면 안정화 중"
             self.due = self.clock() + 3.5
             return
+        if button.file.startswith("tier_") and self.read_tier and not self.tier_disabled and not match.tier:
+            now = self.clock()
+            if self.tier_wait is None or self.tier_wait[0] != button.file:
+                self.tier_wait = (button.file, now + 2)
+            if now < self.tier_wait[1]:
+                self.status = "승급·강등 결과 재판독 중"
+                self.due = now + 0.35
+                return
+        self.tier_wait = None
         if match.tier in {"강등", "승급"} and self.last_tier_notice != self.stats.session["Count"]:
             self.last_tier_notice = self.stats.session["Count"]
             self.ctx.notify("감독모드 " + match.tier, self.summary())
@@ -295,8 +325,15 @@ class Manager:
             and self.tier_samples < 5
         ):
             directory = self.stats.diagnostics / "captures"
-            directory.mkdir(parents=True, exist_ok=True)
-            image.save(directory / f"tier_result_unknown_{datetime.now():%Y%m%d_%H%M%S_%f}.png")
+            path = directory / f"tier_result_unknown_{datetime.now():%Y%m%d_%H%M%S_%f}.png"
+            try:
+                directory.mkdir(parents=True, exist_ok=True)
+                image.save(path)
+                self.ctx.log(f"승급·강등 결과 미인식 · 진단 화면 저장 {path.name}")
+                if hasattr(self.ctx, "report"):
+                    self.ctx.report("승급·강등 결과 판독 실패", path)
+            except OSError as exc:
+                self.ctx.log(f"승급·강등 진단 화면 저장 실패 · {exc}")
             self.tier_samples += 1
             self.last_tier_sample = self.stats.session["Count"]
         if button.action == "click":
@@ -306,6 +343,8 @@ class Manager:
         if button.action != "none":
             if button != REWARD:
                 self.result_counted = False
+            if button.file == "click_1":
+                self.last_tier_notice = self.last_tier_sample = None
             self.action_count += 1
             self._progress(button, image)
         self.last[button.file] = self.clock()
@@ -348,6 +387,23 @@ class Manager:
             self.last_change = now
         self.previous = vis
         match = self.detector.detect(image, ref, now, self.last, self._tier)
+        if match is None and not self.result_counted and self._game_frame() and self.result_reports < 5:
+            suspected = is_reward(ref) or self.detector.detect(image, ref, now, {}, context_override=REWARD)
+            if suspected:
+                if self.result_probe_since is None:
+                    self.result_probe_since = now
+                elif now - self.result_probe_since >= 1.5 and now - self.last_result_report >= 300:
+                    self.ctx.log("경기 결과 후보 화면을 확인하지 못했습니다 · 진단 화면 저장")
+                    if hasattr(self.ctx, "report"):
+                        self.ctx.report("경기 결과 후보 화면 판독 실패", image)
+                    self.last_result_report = now
+                    self.result_reports += 1
+            else:
+                self.result_probe_since = None
+        else:
+            self.result_probe_since = None
+        if match is None or not match.button.file.startswith("tier_"):
+            self.tier_wait = None
         if match is None or match.button.file != "click_1":
             self.resync_first = None
         if match:

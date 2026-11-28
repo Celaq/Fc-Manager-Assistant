@@ -1,4 +1,6 @@
 from collections import defaultdict, deque
+import base64
+import io as bytes_io
 import json
 import os
 from pathlib import Path
@@ -6,6 +8,7 @@ from tempfile import TemporaryDirectory
 import subprocess
 import threading
 import unittest
+from PIL import Image
 
 from fc_manager import discord_io as io
 from fc_manager.discord import DiscordService
@@ -200,6 +203,21 @@ class DiscordTests(unittest.TestCase):
         self.assertEqual(posts[0], posts[1])
         self.assertNotEqual(posts[0][1]["id"], snapshot["id"])
         self.assertEqual(posts[0][2:], (TOKEN, 14))
+
+    def test_large_game_screenshot_is_included_in_error_report(self):
+        self.service.folder.mkdir()
+        screenshot = self.service.folder / "large.png"
+        Image.frombytes("RGB", (1280, 720), os.urandom(1280 * 720 * 3)).save(screenshot)
+        self.assertGreater(screenshot.stat().st_size, io.MAX_PNG)
+        self.service.report("경기 결과 후보 화면 판독 실패", screenshot)
+        snapshot = json.loads((self.service.folder / "last-error.json").read_text())
+        self.assertIn("png", snapshot)
+        data = base64.b64decode(snapshot["png"])
+        self.assertLessEqual(len(data), io.MAX_PNG)
+        with Image.open(bytes_io.BytesIO(data)) as sent:
+            self.assertEqual(sent.size, (960, 540))
+        with Image.open(screenshot) as original:
+            self.assertEqual(original.size, (1280, 720))
 
     def test_forget_cancels_active_requests_and_discards_old_commands(self):
         gate = threading.Event()

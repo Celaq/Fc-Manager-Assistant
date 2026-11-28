@@ -2,11 +2,13 @@
 
 FC 온라인 감독모드의 화면을 인식해 진행을 보조하는 Windows 도우미입니다.
 
-## Windows Python 배포판 3.3.9
+## Windows Python 배포판 3.3.10
 
-[Windows x64 Python 배포판 다운로드](https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v3.3.9_win64.zip)
+[Windows x64 Python 배포판 다운로드](https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v3.3.10_win64.zip)
 
-기존 Python 배포판에서 **업데이트 확인**을 누르면 설치할 수 있습니다. **Discord 알림**에서 개인 웹훅을 입력하고 **감독모드 알림 사용**을 체크한 뒤 저장하세요. 감독모드를 시작할 때, 시작 후 매 20판, 설정 판수를 완료할 때 알림을 보냅니다. 20판 주기와 설정 판수가 겹치면 완료 알림을 한 번 보냅니다.
+기존 Python 배포판에서 **업데이트 확인**을 누르면 설치할 수 있습니다. 경기 결과에서 일부 화면 기준점이 보이지 않더라도 점수와 다음 버튼을 함께 확인해 집계합니다. 승급·강등 판독을 재시도하고, 판독하지 못한 결과는 진단 자료로 남깁니다.
+
+**Discord 알림**에서 개인 웹훅을 입력하고 **감독모드 알림 사용**을 체크한 뒤 저장하세요. 감독모드를 시작할 때, 시작 후 매 20판, 설정 판수를 완료할 때 알림을 보냅니다. 20판 주기와 설정 판수가 겹치면 완료 알림을 한 번 보냅니다.
 
 ZIP 전체를 **새 폴더**에 풀고 `Start_FC_Manager.cmd`를 실행하세요. Python, Tk와 화면 인식 라이브러리를 포함합니다. 배포판의 **업데이트 확인** 버튼에서 Python 배포 채널을 조회합니다.
 

@@ -313,8 +313,8 @@ class Desktop:
                       f"     입력 {state['actions']}회 · 일시정지 {state['pauses']}회 · 점수 샘플 {state['samples']}장")
         self.points.set(f"현재 {state['rank']}점" if state["rank"] is not None else "시작점수 미확인")
         count, limit = state["count"], state["limit"]
-        self.progress.set(f"완료 {count} / {limit}판 · 남은 경기 {max(0, limit-count)}판" if limit
-                          else f"완료 {count}판 · 판수 제한 없음")
+        self.progress.set(f"시작 후 {count} / {limit}판 · 남은 경기 {max(0, limit-count)}판" if limit
+                          else f"시작 후 {count}판 · 판수 제한 없음")
         self.reservation.set(state["maintenance"] or "예약 없음")
         if self.active == "manager":
             self.status.set(state["maintenance"] if state["armed"] and not state["running"] else state["status"])
@@ -352,7 +352,7 @@ class Desktop:
     def show_notes(self):
         release = self.available_release
         notes = release.notes if release else (
-            "감독모드 시작, 시작 후 매 20판, 설정 판수 완료를 개인 Discord 웹훅으로 알립니다. 미전송 사유는 실행 기록에서 확인할 수 있습니다.")
+            "경기 결과의 점수와 다음 버튼을 함께 확인해 판수 집계를 보완했습니다. 승급·강등 결과는 재판독하며, 확인하지 못한 화면은 진단 자료로 남깁니다.")
         messagebox.showinfo("변경 내용", notes, parent=self.root)
 
     def check_update(self):

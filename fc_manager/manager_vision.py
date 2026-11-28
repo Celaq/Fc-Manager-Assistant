@@ -44,7 +44,11 @@ def bright_points(frame, coords, threshold):
 
 
 def is_reward(frame):
-    return bright_points(frame, ((480, 240), (640, 240), (180, 320), (380, 350)), 225)
+    landmarks = ((480, 240), (640, 240), (180, 320), (380, 350))
+    if bright_points(frame, landmarks, 225):
+        return True
+    visible = sum(frame[y, x].min() >= 225 for x, y in landmarks)
+    return visible >= 2 and read_score(frame) is not None
 
 
 def is_network_error(frame):
@@ -241,8 +245,8 @@ class Detector:
     def __init__(self, assets):
         self.assets = Path(assets)
 
-    def detect(self, image, ref, now, last, read_tier=None):
-        context = (
+    def detect(self, image, ref, now, last, read_tier=None, *, context_override=None):
+        context = context_override or (
             NETWORK
             if is_network_error(ref)
             else LEVEL_UP
