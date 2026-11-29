@@ -32,6 +32,7 @@ class Manager:
         self.current_rank = self.starting_rank = self.rank_read_at = None
         self.status = "대기 중"
         self.result_counted = False
+        self.match_active = False
         self.tier_disabled = False
         self.tier_samples = 0
         self.last_tier_sample = None
@@ -76,6 +77,7 @@ class Manager:
         self.pending = self.resync_first = self.resume_at = None
         self.tier_wait = None
         self.result_probe_since = None
+        self.match_active = False
         self.previous = self.last_button = None
         self.repeats = 0
         self.last_change = self.last_progress = self.repeated_since = self.due = self.clock()
@@ -217,7 +219,8 @@ class Manager:
             self.pending = None
             self.ctx.log("결과 화면이 변경되어 경기 집계를 보류했습니다.")
             return
-        match = self.detector.detect(image, ref, self.clock(), {}) if is_reward(ref) else None
+        match = (self.detector.detect(image, ref, self.clock(), {}, context_override=REWARD)
+                 if is_reward(ref) or self.match_active else None)
         if match is None or match.button != REWARD:
             now = self.clock()
             if sample.missing_until is None:
@@ -248,23 +251,27 @@ class Manager:
                 return
             if not confirmed:
                 reading = None
-        result = self.stats.register(sample.score, image)
+        self._record_match(sample.score, image, reading)
+        # Verify 'Next' is still visible in the settled result before advancing.
+        match = self.detector.detect(image, ref, self.clock(), self.last, context_override=REWARD)
+        if match:
+            self._act(match, image)
+
+    def _record_match(self, score, image, reading=None):
+        result = self.stats.register(score, image)
         self.result_counted, self.pending = True, None
+        self.match_active = False
         self.run_count += 1
         if self.parking:
             self._park_result(reading)
         if self.limit and self.run_count >= self.limit:
             self.finish_after = self.required_finish = True
-        score = f"{sample.score[0]}:{sample.score[1]}" if sample.score else "미분류"
-        self.ctx.log(f"경기 완료 {score} ({result}) · {self.summary()}")
+        score_text = f"{score[0]}:{score[1]}" if score else "미분류"
+        self.ctx.log(f"경기 완료 {score_text} ({result}) · {self.summary()}")
         if self.limit and self.run_count == self.limit:
             self.ctx.notify(f"FC 감독모드 설정 {self.limit}판 완료", self.summary())
         elif self.run_count % 20 == 0:
             self.ctx.notify(f"FC 감독모드 {self.run_count}판 진행 알림", self.summary())
-        # Verify 'Next' is still visible in the settled result before advancing.
-        match = self.detector.detect(image, ref, self.clock(), self.last)
-        if match and match.button == REWARD:
-            self._act(match, image)
 
     def _lobby(self, image):
         if not self._game_frame():
@@ -313,8 +320,11 @@ class Manager:
                 self.due = now + 0.35
                 return
         self.tier_wait = None
-        if match.tier in {"강등", "승급"} and self.last_tier_notice != self.stats.session["Count"]:
-            self.last_tier_notice = self.stats.session["Count"]
+        if button.file == "tier_result" and self.match_active and not self.result_counted:
+            self.ctx.log("경기 진행 후 등급 결과 확인 · 누락된 이번 경기 1판 집계")
+            self._record_match(None, image)
+        if match.tier in {"강등", "승급"} and self.last_tier_notice is None:
+            self.last_tier_notice = match.tier
             self.ctx.notify("감독모드 " + match.tier, self.summary())
         if (
             button.file == "tier_result"
@@ -341,16 +351,24 @@ class Manager:
         elif button.action != "none":
             self.ctx.key(button.action)
         if button.action != "none":
-            if button != REWARD:
-                self.result_counted = False
             if button.file == "click_1":
+                self.match_active = False
+                self.result_counted = False
                 self.last_tier_notice = self.last_tier_sample = None
+            elif button.file == "network_confirm":
+                self.match_active = False
+            elif button.file in {"click_4", "skip", "s", "esc"}:
+                if not self.match_active:
+                    self.last_tier_notice = self.last_tier_sample = None
+                    self.ctx.log("경기 진행 확인 · 이번 경기 결과 추적")
+                self.match_active = True
+                self.result_counted = False
             self.action_count += 1
             self._progress(button, image)
         self.last[button.file] = self.clock()
         self.status = f"{button.label} · {button.action}"
         self.ctx.log(f"화면 인식 {self.status}")
-        if button == REWARD and self.finish_after:
+        if (button == REWARD or button.file == "tier_result") and self.result_counted and self.finish_after:
             self.stop(
                 f"설정 {self.limit}판 완료"
                 if self.limit and self.run_count >= self.limit
@@ -386,7 +404,11 @@ class Manager:
         if self.previous is None or np.mean(np.abs(self.previous - vis).sum(axis=2) > 65) >= 0.01:
             self.last_change = now
         self.previous = vis
-        match = self.detector.detect(image, ref, now, self.last, self._tier)
+        match = None
+        if self.match_active or self.result_counted:
+            match = self.detector.detect(image, ref, now, self.last, context_override=REWARD)
+        if match is None:
+            match = self.detector.detect(image, ref, now, self.last, self._tier)
         if match is None and not self.result_counted and self._game_frame() and self.result_reports < 5:
             suspected = is_reward(ref) or self.detector.detect(image, ref, now, {}, context_override=REWARD)
             if suspected:

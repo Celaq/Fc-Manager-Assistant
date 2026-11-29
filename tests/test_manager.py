@@ -237,6 +237,92 @@ class ManagerRunTests(unittest.TestCase):
         self.assertEqual(self.ctx.notifications, ["FC 감독모드 설정 20판 완료"])
         self.assertFalse(self.manager.running)
 
+    def test_match_progress_then_next_counts_without_old_reward_landmarks(self):
+        from fc_manager.manager_vision import BUTTONS, Recognition
+        for x, y in ((480, 240), (640, 240), (180, 320), (380, 350)):
+            self.ctx.image.putpixel((x - 8, y - 31), (30, 30, 30))
+        m = self.manager
+        m.start()
+        skip = next(b for b in BUTTONS if b.file == "skip")
+        m._act(Recognition(skip, 10, 20), self.ctx.image)
+        self.ctx.keys.clear()
+        self.tick(1)
+        self.assertIsNotNone(m.pending)
+        self.tick(3.6)
+        self.assertEqual((m.run_count, m.stats.session["Win"]), (1, 1))
+        self.assertEqual(self.ctx.keys, ["space"])
+        self.tick(2)
+        self.assertEqual(m.run_count, 1)
+        self.assertEqual(self.ctx.keys, ["space", "space"])
+
+    def test_match_progress_then_unreadable_result_counts_as_unclassified(self):
+        from fc_manager.manager_vision import BUTTONS, Recognition
+        arr = np.asarray(self.ctx.image).copy()
+        arr[70:400, :950] = 0
+        self.ctx.image = Image.fromarray(arr)
+        self.manager.start()
+        skip = next(b for b in BUTTONS if b.file == "skip")
+        self.manager._act(Recognition(skip, 10, 20), self.ctx.image)
+        self.tick(1)
+        self.tick(3.6)
+        for _ in range(12):
+            self.tick(0.3)
+        self.assertEqual((self.manager.run_count, self.manager.stats.session["Unclassified"]), (1, 1))
+
+    def test_connection_error_clears_unfinished_match_before_next(self):
+        from fc_manager.manager_vision import BUTTONS, NETWORK, Recognition
+        arr = np.asarray(self.ctx.image).copy()
+        arr[70:400, :950] = 0
+        self.ctx.image = Image.fromarray(arr)
+        self.manager.start()
+        skip = next(b for b in BUTTONS if b.file == "skip")
+        self.manager._act(Recognition(skip, 10, 20), self.ctx.image)
+        self.manager._act(Recognition(NETWORK, 10, 20), self.ctx.image)
+        self.tick(1)
+        self.tick(4)
+        self.assertEqual(self.manager.run_count, 0)
+
+    def test_tier_result_counts_only_pending_match_and_respects_limit(self):
+        from fc_manager.manager_vision import BUTTONS, Recognition
+        tier = next(b for b in BUTTONS if b.file == "tier_result")
+        skip = next(b for b in BUTTONS if b.file == "skip")
+        m = self.manager
+        m.start(limit=1)
+        m._act(Recognition(tier, 10, 20, "강등"), self.ctx.image)
+        self.assertEqual(m.run_count, 0)
+        m._act(Recognition(skip, 10, 20), self.ctx.image)
+        m._act(Recognition(tier, 10, 20, "강등"), self.ctx.image)
+        self.assertEqual((m.run_count, m.stats.session["Unclassified"]), (1, 1))
+        self.assertFalse(m.running)
+        self.assertIn("FC 감독모드 설정 1판 완료", self.ctx.notifications)
+
+    def test_reward_then_levelup_and_tier_do_not_count_same_match_twice(self):
+        from fc_manager.manager_vision import BUTTONS, LEVEL_UP, Recognition
+        m = self.manager
+        m.start()
+        self.tick(0.6)
+        self.tick(3.6)
+        self.assertEqual(m.run_count, 1)
+        m._act(Recognition(LEVEL_UP, 10, 20), self.ctx.image)
+        tier = next(b for b in BUTTONS if b.file == "tier_result")
+        m._act(Recognition(tier, 10, 20, "강등"), self.ctx.image)
+        self.tick(2)
+        self.tick(4)
+        self.assertEqual(m.run_count, 1)
+
+    def test_tier_popup_before_reward_and_result_after_reward_notify_once(self):
+        from fc_manager.manager_vision import BUTTONS, Recognition
+        popup = next(b for b in BUTTONS if b.file == "tier_popup")
+        tier = next(b for b in BUTTONS if b.file == "tier_result")
+        m = self.manager
+        m.start()
+        m._act(Recognition(popup, 10, 20, "강등"), self.ctx.image)
+        self.tick(2)
+        self.tick(3.6)
+        m._act(Recognition(tier, 10, 20, "강등"), self.ctx.image)
+        self.assertEqual(m.run_count, 1)
+        self.assertEqual(self.ctx.notifications, ["감독모드 강등"])
+
     def test_dim_landmarks_without_score_do_not_count(self):
         arr = np.asarray(self.ctx.image).copy()
         arr[70:175, 500:760] = 0

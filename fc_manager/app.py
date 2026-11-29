@@ -352,7 +352,7 @@ class Desktop:
     def show_notes(self):
         release = self.available_release
         notes = release.notes if release else (
-            "경기 결과의 점수와 다음 버튼을 함께 확인해 판수 집계를 보완했습니다. 승급·강등 결과는 재판독하며, 확인하지 못한 화면은 진단 자료로 남깁니다.")
+            "마스터 등급의 승급·강등 판독을 추가했습니다. 경기 진행 후 결과 버튼을 추적해 판수 누락을 보완하고, 같은 결과의 중복 집계를 막습니다.")
         messagebox.showinfo("변경 내용", notes, parent=self.root)
 
     def check_update(self):

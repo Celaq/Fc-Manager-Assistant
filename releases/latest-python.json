@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "channel": "python-windows-x64",
-  "version": "3.3.10",
-  "url": "https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v3.3.10_win64.zip",
-  "sha256": "3c13efb2c0a221ccb4524d63860ed19df498f326335dedb2783040e55a1c2f11",
-  "notes": "경기 점수와 다음 버튼을 함께 확인해 판수 집계를 보완하고 승급·강등 결과를 재판독합니다. 판독하지 못한 화면은 진단 자료로 남깁니다."
+  "version": "3.4.0",
+  "url": "https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v3.4.0_win64.zip",
+  "sha256": "2148e2d5885bc672baa94c534cfc2ff0f68394626c97b2f474017d1204b12c6d",
+  "notes": "마스터 등급의 승급·강등 판독을 추가했습니다. 경기 진행 후 결과 버튼을 추적해 판수 누락을 보완하고 같은 결과의 중복 집계를 막습니다."
 }
