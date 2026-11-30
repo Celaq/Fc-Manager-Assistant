@@ -8,7 +8,7 @@ from unittest.mock import Mock
 from PIL import Image
 
 from fc_manager.extras import (
-    BP, BPProtection, KST, Maintenance, Markers, RewardFlow, _mission_step, _recovery_step,
+    BP, CLUB, BPProtection, KST, Maintenance, Markers, RewardFlow, _mission_step, _recovery_step,
 )
 from fc_manager.extras_launcher import _select_start
 from fc_manager.runtime import assets_directory
@@ -112,6 +112,52 @@ class ExtrasTest(unittest.TestCase):
         self.assertEqual(self.step(), "failed")
         self.assertFalse(self.flow.busy)
         self.ctx.click.assert_not_called()
+
+    def test_club_failure_recovers_using_manager_tile_without_club_tab(self):
+        self.assertTrue(self.flow.start_if_due(1, club=True, mission=False))
+        self.step("Lobby", "Exit")
+        self.clock = 17
+        self.step("Menu")
+        self.assertEqual(self.flow.kind, "recovery")
+        self.assertEqual(len(self.ctx.report.call_args.args), 2)
+        self.assertIsInstance(self.ctx.report.call_args.args[1], Image.Image)
+        self.step("Menu")
+        self.assertEqual(self.ctx.click.call_args.args, (208, 161))
+        self.assertEqual(self.step("Lobby", "Exit"), "done")
+
+    def test_recovery_navigation_retries_ignored_click_on_verified_menu(self):
+        self.assertTrue(self.flow.start_if_due(1, club=True, mission=False))
+        self.clock = 16
+        self.step()
+        for _ in range(4):
+            self.step("Menu")
+        clicks = [call.args for call in self.ctx.click.call_args_list]
+        self.assertEqual(clicks, [(208, 161), (208, 161)])
+        self.assertEqual(self.step("Lobby", "Exit"), "done")
+
+    def test_recovery_deadline_checks_visible_lobby_before_stopping(self):
+        self.assertTrue(self.flow.start_if_due(1, club=True, mission=False))
+        self.clock = 16
+        self.step()
+        self.clock = 33
+        self.assertEqual(self.step("Lobby", "Exit"), "done")
+
+    def test_club_entry_finds_shifted_footer_tab_and_clicks_its_location(self):
+        with assets_directory() as root:
+            markers = Markers(root, "club")
+            frame = Image.new("RGB", (960, 540))
+            with Image.open(root / "templates" / "club_Menu.png") as template:
+                frame.paste(template, CLUB["Menu"][:2])
+            with Image.open(root / "templates" / "club_ClubTab.png") as template:
+                frame.paste(template, (650, 521))
+                expected = (650 + template.width / 2, 521 + template.height / 2)
+            self.flow.markers = markers
+            self.ctx.capture.return_value = frame
+            self.assertTrue(self.flow.start_if_due(1, club=True, mission=False))
+            self.flow.stage = "Open"
+            self.step()
+            self.ctx.click.assert_called_once()
+            self.assertEqual(self.ctx.click.call_args.args, expected)
 
     def test_focus_loss_pauses_until_return_but_recovery_has_hard_deadline(self):
         self.assertTrue(self.flow.start_if_due(1, club=True, mission=False))

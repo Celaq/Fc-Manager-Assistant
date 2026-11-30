@@ -39,8 +39,10 @@ class Markers:
         self.group = group
         self.regions, self.margin = (BP, 2) if group == "bp" else (CLUB, 3)
         self.templates = {}
+        self.positions = {}
 
     def read(self, image):
+        self.positions.clear()
         if image is None or image.width < 640 or abs(image.width / image.height - 16 / 9) > .035:
             return None
         height = round(image.height * 960 / image.width)
@@ -62,6 +64,15 @@ class Markers:
         template = self.templates[name]
         x, y, threshold = self.regions[name]
         h, w = template.shape[:2]
+        if self.group == "club" and name == "ClubTab":
+            from .manager_vision import locate
+            top = round(510 * frame.shape[0] / 540)
+            point = locate(frame[top:].astype(np.uint8), template.astype(np.uint8), threshold)
+            if point is None:
+                return False
+            px, py = point
+            self.positions[name] = (px + w / 2, (top + py + h / 2) * 540 / frame.shape[0])
+            return True
         margin = self.margin
         # The original search rectangle uses 960x540 fractions even for a
         # slightly taller/shorter 16:9-compatible client.
@@ -101,14 +112,16 @@ def reward_window(now):
 def _club_step(stage, mark):
     if stage in ("Lobby", "Home") and mark("Lobby") and mark("Exit"):
         return "done" if stage == "Home" else ("Open", 827, 37)
-    if stage in ("Open", "Return") and mark("Menu") and mark("ClubTab"):
-        return ("Donate", 604, 525) if stage == "Open" else ("Home", 208, 161)
+    if stage == "Open" and mark("Menu") and mark("ClubTab"):
+        return ("Donate", 604, 525)
+    if stage == "Return" and mark("Menu"):
+        return ("Home", 208, 161)
     if stage == "Verify" and mark("Reward") and mark("Confirm"):
         return ("Finish", 543, 390)
-    if stage in ("Donate", "Verify", "Finish") and mark("Club"):
+    if stage in ("Open", "Donate", "Verify", "Finish") and mark("Club"):
         if mark("Disabled") and mark("Zero") and mark("Close"):
             return ("Return", 827, 37)
-        if stage == "Donate" and mark("Enabled") and not mark("Zero"):
+        if stage in ("Open", "Donate") and mark("Enabled") and not mark("Zero"):
             return ("Verify", 782, 294)
     return None
 
@@ -129,7 +142,7 @@ def _mission_step(stage, mark):
     if stage in ("Home", "Return") and not (mark("Hub") or mark("LobbyHub")):
         if mark("Lobby"):
             return "done"
-        if stage == "Return" and mark("Menu") and mark("ClubTab"):
+        if stage == "Return" and mark("Menu"):
             return ("Home", 208, 161)
     return None
 
@@ -147,7 +160,7 @@ def _recovery_step(mark):
         return ("CloseClub", 827, 37) if mark("Close") else None
     if mark("Lobby") and mark("Exit"):
         return "done"
-    if mark("Menu") and mark("ClubTab"):
+    if mark("Menu"):
         return ("ReturnManager", 208, 161)
     return None
 
@@ -168,6 +181,9 @@ class RewardFlow:
         self.after_match = None
         self.pending = []
         self.kind = self.stage = self.last_recovery = ""
+        self.recovery_attempts = 0
+        self.recovery_retry_at = 0.0
+        self.last_image = None
         self.recovered_at_match = None
         self.manual = False
         self.deadline = self.next_probe = 0.0
@@ -217,19 +233,23 @@ class RewardFlow:
         else:
             return False
         self.stage = "Open" if self.kind == "mission" else "Lobby"
+        self.last_image = None
         self.deadline = self.clock() + 15
         self.next_probe = 0
         self.ctx.log("미션 허브 보상 확인 중" if self.kind == "mission" else "클럽 기부 확인 중")
         return True
 
-    def _recover(self, reason):
+    def _recover(self, reason, image=None):
         label = "미션 허브" if self.kind == "mission" else "클럽 기부"
         message = f"{self.stage} · {reason} · 감독모드 로비 복귀 시도"
         self.ctx.log(f"{label} 확인 실패 · {message}")
-        self.ctx.report(f"{label} 확인 실패 · {self.stage} · {reason}")
+        self.ctx.report(f"{label} 확인 실패 · {self.stage} · {reason}",
+                        image if image is not None else self.last_image)
         self.ctx.notify(f"{label} 확인 실패", message)
         self.kind = "recovery"
         self.last_recovery = ""
+        self.recovery_attempts = 0
+        self.recovery_retry_at = 0.0
         self.deadline = self.clock() + 15
         self.next_probe = 0
 
@@ -248,13 +268,26 @@ class RewardFlow:
         if not self.busy:
             return "idle"
         clock = self.clock()
+        if self.ctx.stop_requested():
+            return "busy"
         if self.kind == "recovery" and clock >= self.deadline:
-            self.ctx.report("감독모드 로비 복귀 실패")
+            try:
+                image = self.ctx.capture()
+            except (OSError, RuntimeError):
+                image = None
+            mark = self.markers.read(image) if image is not None else None
+            if mark is not None and _recovery_step(mark) == "done":
+                self.recovered_at_match = match_count
+                self.kind = self.stage = ""
+                self.ctx.log("감독모드 로비 복귀 확인")
+                return "done"
+            self.ctx.report("감독모드 로비 복귀 실패",
+                            image if image is not None else self.last_image)
             self.ctx.notify("감독모드 로비 복귀 실패", "15초 안에 로비로 복귀하지 못해 자동 진행을 중지합니다.")
             self.ctx.log("보상 확인 후 감독모드 복귀 실패")
             self.reset()
             return "failed"
-        if clock < self.next_probe or self.ctx.stop_requested():
+        if clock < self.next_probe:
             return "busy"
         self.next_probe = clock + .65
         try:
@@ -265,6 +298,7 @@ class RewardFlow:
             self.focus_lost = True
             self.resume_at = None
             return "busy"
+        self.last_image = image
         if self.focus_lost:
             if self.resume_at is None:
                 self.resume_at = clock + 1.5
@@ -275,7 +309,7 @@ class RewardFlow:
         if self.kind != "recovery" and clock >= self.deadline:
             if self.kind == "mission":
                 self._mission_diagnostic(image)
-            self._recover("화면 확인 제한시간 초과")
+            self._recover("화면 확인 제한시간 초과", image)
             return "busy"
         mark = self.markers.read(image)
         if mark is None:
@@ -295,8 +329,11 @@ class RewardFlow:
         if not action:
             return "busy"
         stage, x, y = action
-        if self.kind == "recovery" and stage == self.last_recovery:
+        if (self.kind == "recovery" and stage == self.last_recovery
+                and (clock < self.recovery_retry_at or self.recovery_attempts >= 3)):
             return "busy"
+        if self.kind == "club" and stage == "Donate":
+            x, y = self.markers.positions.get("ClubTab", (x, y))
         if stage == "Verify" and not self.manual and not reward_window(self.now()):
             self._recover("자동 보상 확인 시간 종료")
             return "busy"
@@ -314,8 +351,9 @@ class RewardFlow:
         except (RuntimeError, OSError):
             clicked = False
         if self.kind == "recovery":
-            if clicked:
-                self.last_recovery = stage
+            self.recovery_attempts = self.recovery_attempts + 1 if stage == self.last_recovery else 1
+            self.last_recovery = stage
+            self.recovery_retry_at = clock + 2
         elif not clicked:
             self.stage = previous
             self._recover("화면 입력 실패")

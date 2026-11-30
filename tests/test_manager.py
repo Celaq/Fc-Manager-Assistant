@@ -282,6 +282,46 @@ class ManagerRunTests(unittest.TestCase):
         self.tick(4)
         self.assertEqual(self.manager.run_count, 0)
 
+    def test_lobby_return_counts_missed_result_before_reward_callback(self):
+        from fc_manager.manager_vision import BUTTONS, Recognition
+        m = self.manager
+        m.start()
+        observed = []
+        m.on_lobby = lambda: observed.append(m.run_count) or True
+        skip = next(b for b in BUTTONS if b.file == "s")
+        confirm = next(b for b in BUTTONS if b.file == "click_3")
+        lobby = next(b for b in BUTTONS if b.file == "click_1")
+        m._act(Recognition(skip, 10, 20), self.ctx.image)
+        m._act(Recognition(confirm, 10, 20), self.ctx.image)
+        m._act(Recognition(lobby, 10, 20), self.ctx.image)
+        m._act(Recognition(lobby, 10, 20), self.ctx.image)
+        self.assertEqual((m.run_count, m.stats.session["Unclassified"]), (1, 1))
+        self.assertEqual(observed, [1, 1])
+
+    def test_lobby_fallback_stops_at_limit_before_next_match_or_rewards(self):
+        from fc_manager.manager_vision import BUTTONS, Recognition
+        m = self.manager
+        m.start(limit=1)
+        m.on_lobby = Mock()
+        skip = next(b for b in BUTTONS if b.file == "s")
+        lobby = next(b for b in BUTTONS if b.file == "click_1")
+        m._act(Recognition(skip, 10, 20), self.ctx.image)
+        m._act(Recognition(lobby, 100, 200), self.ctx.image)
+        self.assertFalse(m.running)
+        self.assertEqual(m.run_count, 1)
+        self.assertNotIn((100, 200), self.ctx.keys)
+        m.on_lobby.assert_not_called()
+
+    def test_ready_then_return_without_playing_does_not_count(self):
+        from fc_manager.manager_vision import BUTTONS, Recognition
+        m = self.manager
+        m.start()
+        ready = next(b for b in BUTTONS if b.file == "click_4")
+        lobby = next(b for b in BUTTONS if b.file == "click_1")
+        m._act(Recognition(ready, 10, 20), self.ctx.image)
+        m._act(Recognition(lobby, 10, 20), self.ctx.image)
+        self.assertEqual(m.run_count, 0)
+
     def test_tier_result_counts_only_pending_match_and_respects_limit(self):
         from fc_manager.manager_vision import BUTTONS, Recognition
         tier = next(b for b in BUTTONS if b.file == "tier_result")

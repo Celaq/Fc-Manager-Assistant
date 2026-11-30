@@ -33,6 +33,7 @@ class Manager:
         self.status = "대기 중"
         self.result_counted = False
         self.match_active = False
+        self.match_seen = False
         self.tier_disabled = False
         self.tier_samples = 0
         self.last_tier_sample = None
@@ -78,6 +79,7 @@ class Manager:
         self.tier_wait = None
         self.result_probe_since = None
         self.match_active = False
+        self.match_seen = False
         self.previous = self.last_button = None
         self.repeats = 0
         self.last_change = self.last_progress = self.repeated_since = self.due = self.clock()
@@ -261,6 +263,7 @@ class Manager:
         result = self.stats.register(score, image)
         self.result_counted, self.pending = True, None
         self.match_active = False
+        self.match_seen = False
         self.run_count += 1
         if self.parking:
             self._park_result(reading)
@@ -301,11 +304,18 @@ class Manager:
         button = match.button
         if (button.file.startswith("tier_") or button == REWARD) and not self._game_frame():
             return
-        if button.file == "click_1" and self._lobby(image):
-            return
         if self.ctx.stop_requested():
             self.stop()
             return
+        if button.file == "click_1":
+            if self._game_frame() and self.match_active and self.match_seen and not self.result_counted:
+                self.ctx.log("경기 진행 후 감독모드 로비 복귀 확인 · 누락된 이번 경기 1판 집계")
+                self._record_match(None, image)
+            if self.result_counted and self.finish_after:
+                self.stop(f"설정 {self.limit}판 완료" if self.limit and self.run_count >= self.limit else "이번 판 완료")
+                return
+            if self._lobby(image):
+                return
         if button == REWARD and not self.result_counted:
             self.pending = ResultSampling(initial_image=image.copy())
             self.status = "경기 결과 화면 안정화 중"
@@ -353,15 +363,19 @@ class Manager:
         if button.action != "none":
             if button.file == "click_1":
                 self.match_active = False
+                self.match_seen = False
                 self.result_counted = False
                 self.last_tier_notice = self.last_tier_sample = None
             elif button.file == "network_confirm":
                 self.match_active = False
-            elif button.file in {"click_4", "skip", "s", "esc"}:
+                self.match_seen = False
+            elif button.file in {"click_4", "skip", "s", "esc"} and self._game_frame():
                 if not self.match_active:
                     self.last_tier_notice = self.last_tier_sample = None
                     self.ctx.log("경기 진행 확인 · 이번 경기 결과 추적")
                 self.match_active = True
+                if button.file in {"skip", "s", "esc"}:
+                    self.match_seen = True
                 self.result_counted = False
             self.action_count += 1
             self._progress(button, image)

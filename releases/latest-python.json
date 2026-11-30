@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "channel": "python-windows-x64",
-  "version": "3.4.0",
-  "url": "https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v3.4.0_win64.zip",
-  "sha256": "2148e2d5885bc672baa94c534cfc2ff0f68394626c97b2f474017d1204b12c6d",
-  "notes": "마스터 등급의 승급·강등 판독을 추가했습니다. 경기 진행 후 결과 버튼을 추적해 판수 누락을 보완하고 같은 결과의 중복 집계를 막습니다."
+  "version": "3.4.1",
+  "url": "https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v3.4.1_win64.zip",
+  "sha256": "169f0c492bcb5360f357ee93e9cbd547aa9f602ce9e29d58d4c33792eff1d0fe",
+  "notes": "경기 진행 후 로비 복귀 시 누락된 1판을 보상 확인 전에 집계합니다. 클럽 탭의 실제 위치를 찾고 보상 실패 후 감독모드 복귀를 재시도하며 당시 화면을 진단에 첨부합니다."
 }
