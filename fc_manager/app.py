@@ -17,6 +17,7 @@ from .migrate import import_existing
 
 
 KST = timezone(timedelta(hours=9))
+UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000
 BG, SURFACE, FG, SUBTLE, TEAL = "#101822", "#1a2634", "#f0f5f7", "#acc0cc", "#167c70"
 
 
@@ -75,7 +76,7 @@ class Desktop:
         self.ctx.log(f"FC Manager Python {display_version(__version__)} 시작")
         self.root.after(60, self.poll)
         if self.install_root:
-            self.root.after(1800, self.check_update)
+            self.root.after(1800, self.poll_updates)
 
     def window(self):
         r = self.root
@@ -352,15 +353,21 @@ class Desktop:
     def show_notes(self):
         release = self.available_release
         notes = release.notes if release else (
-            "경기 진행 후 로비로 돌아온 경우 누락된 1판을 보상 확인 전에 집계합니다. 클럽 탭의 실제 위치를 찾아 누르고, 확인된 감독모드 버튼으로 복귀를 재시도합니다.")
+            "프로그램 시작 시와 실행 중 30분마다 새 버전을 확인해 개인 Discord로 알립니다. 전송한 버전은 기록해 중복 알림을 방지합니다.")
         messagebox.showinfo("변경 내용", notes, parent=self.root)
 
-    def check_update(self):
+    def poll_updates(self):
+        if self.closing:
+            return
+        self.check_update(automatic=True)
+        self.root.after(UPDATE_CHECK_INTERVAL_MS, self.poll_updates)
+
+    def check_update(self, *, automatic=False):
         if self.checking or self.installing or self.closing:
             return
-        release = self.available_release
+        release = None if automatic else self.available_release
         if release and not self.install_root:
-            self.release_status.set(f"Python {release.version} · Windows 배포본에서 설치할 수 있습니다.")
+            self.release_status.set(f"Python {display_version(release.version)} · Windows 배포본에서 설치할 수 있습니다.")
             return
         if release and self.active:
             raise ValueError("실행 중인 작업을 마친 뒤 업데이트하세요.")
@@ -402,6 +409,8 @@ class Desktop:
             self.available_release = value
             self.release_status.set(f"새 버전 {display_version(value.version)}" if value else f"최신 버전 · Python {display_version(__version__)}")
             self.update_button.configure(text=f"v{display_version(value.version)} 설치" if value else "업데이트 확인")
+            if value:
+                self.discord.notify_update(value)
             self.buttons()
         elif name == "installed":
             self.installing = False

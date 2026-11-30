@@ -2,13 +2,13 @@
 
 FC 온라인 감독모드의 화면을 인식해 진행을 보조하는 Windows 도우미입니다.
 
-## Windows Python 배포판 3.4.1
+## Windows Python 배포판 3.4.2
 
-[Windows x64 Python 배포판 다운로드](https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v3.4.1_win64.zip)
+[Windows x64 Python 배포판 다운로드](https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v3.4.2_win64.zip)
 
-기존 Python 배포판에서 **업데이트 확인**을 누르면 설치할 수 있습니다. 경기 진행 후 감독모드 로비로 돌아온 경우 누락된 1판을 보상 확인 전에 집계합니다. 점수를 읽지 못한 경기의 승·무·패는 미분류로 남깁니다. 클럽 탭은 하단 메뉴에서 실제 위치를 찾아 누르며, 보상 확인 실패 시 감독모드 버튼이 보이면 복귀를 재시도합니다. 실패 진단에는 당시 화면도 첨부합니다.
+기존 Python 배포판에서 **업데이트 확인**을 누르면 설치할 수 있습니다. Windows 배포본이 실행 중일 때 시작 시와 30분마다 새 버전을 확인해 개인 Discord 웹훅으로 버전 번호, 변경 내용과 다운로드 링크를 보냅니다. 전송에 성공한 버전은 기록해 재시작 후에도 중복 알림을 방지합니다.
 
-**Discord 알림**에서 개인 웹훅을 입력하고 **감독모드 알림 사용**을 체크한 뒤 저장하세요. 감독모드를 시작할 때, 시작 후 매 20판, 설정 판수를 완료할 때 알림을 보냅니다. 20판 주기와 설정 판수가 겹치면 완료 알림을 한 번 보냅니다.
+**Discord 알림**에서 개인 웹훅을 입력하고 **Discord 알림 사용 (감독모드·업데이트)**을 체크한 뒤 저장하세요. 감독모드를 시작할 때, 시작 후 매 20판, 설정 판수를 완료할 때 알림을 보냅니다. 20판 주기와 설정 판수가 겹치면 완료 알림을 한 번 보냅니다.
 
 ZIP 전체를 **새 폴더**에 풀고 `Start_FC_Manager.cmd`를 실행하세요. Python, Tk와 화면 인식 라이브러리를 포함합니다. 배포판의 **업데이트 확인** 버튼에서 Python 배포 채널을 조회합니다.
 

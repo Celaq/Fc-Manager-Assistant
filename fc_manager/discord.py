@@ -12,8 +12,9 @@ import threading
 import time
 import uuid
 
-from . import discord_io as io
+from . import discord_io as io, display_version
 from .discord_watch import start_watcher
+from .update import version_tuple
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,7 @@ class Delivery:
     manual: bool = False
     url: str = field(default="", repr=False)
     title: str = ""
+    update_version: str = ""
 
 
 class _Request:
@@ -114,6 +116,10 @@ class DiscordService:
                 self.remote_status = "저장한 계정으로 연결 중…"
             except (KeyError, ValueError, TypeError, OSError):
                 self.remote_status = "연결 정보를 읽지 못했습니다. /연결 링크를 다시 입력하세요."
+        try:
+            self.update_notified = version_tuple(self._settings.get("UpdateNotifiedVersion", "0.0.0"))
+        except ValueError:
+            self.update_notified = (0, 0, 0)
         self._watch()
 
     def _watch(self):
@@ -123,9 +129,9 @@ class DiscordService:
             except (OSError, ValueError):
                 self.log("도우미 종료 감시 프로세스를 시작하지 못했습니다.")
 
-    def _settings_write(self, enabled, operator, cipher):
+    def _settings_write(self, enabled, operator, cipher, **extra):
         settings = {**self._settings, "DiscordEnabled": enabled,
-                    "OperatorDiagnostics": operator, "EncryptedWebhook": cipher}
+                    "OperatorDiagnostics": operator, "EncryptedWebhook": cipher, **extra}
         io.atomic_text(self.settings_path, json.dumps(settings, ensure_ascii=False, indent=2))
         self._settings = settings
 
@@ -155,11 +161,27 @@ class DiscordService:
         if self.closed:
             return
         if not self.webhook or not (self.enabled or force):
-            reason = "개인 웹훅 설정을 확인하세요" if not self.webhook else "감독모드 알림 꺼짐"
+            reason = "개인 웹훅 설정을 확인하세요" if not self.webhook else "Discord 알림 꺼짐"
             self.log(f"Discord 알림 미전송 · {title} · {reason}")
             return
         self.notifications.append(Delivery(io.webhook_body(title, message),
                                            url=self.webhook, title=title))
+
+    def notify_update(self, release):
+        if self.closed or not self.enabled or not self.webhook:
+            return
+        if version_tuple(release.version) <= self.update_notified:
+            return
+        if any(item.update_version == release.version for item in self.notifications):
+            return
+        job = self.jobs.get("personal")
+        if job and job.item.update_version == release.version:
+            return
+        title = f"FC Manager 새 버전 {display_version(release.version)}"
+        message = (f"사용 중 {self.version}\n\n{io.limited(release.notes, 900)}\n\n"
+                   f"도우미의 ‘업데이트 확인’에서 설치할 수 있습니다.\n{release.url}")
+        self.notifications.append(Delivery(io.webhook_body(title, message), url=self.webhook,
+                                           title=title, update_version=release.version))
 
     def _start(self, lane, url, body, timeout, item=None, token=None):
         exchange = self.exchange(url, body, token=token, timeout=timeout)
@@ -299,7 +321,15 @@ class DiscordService:
             self.log(f"Discord 알림을 보냈습니다 · {item.title}")
             self.personal_status = f"최근 알림 전송 성공 · {datetime.now():%H:%M:%S}"
             if not self.enabled:
-                self.personal_status += " · 감독모드 알림 꺼짐"
+                self.personal_status += " · Discord 알림 꺼짐"
+            if item.update_version and version_tuple(item.update_version) > self.update_notified:
+                self.update_notified = version_tuple(item.update_version)
+                try:
+                    self._settings_write(self.enabled, self.operator_enabled, self.cipher,
+                                         UpdateNotifiedVersion=item.update_version)
+                except OSError:
+                    self._settings["UpdateNotifiedVersion"] = item.update_version
+                    self.log("업데이트 알림 전송 기록 저장 실패 · 이번 실행에서는 중복 알림을 생략합니다.")
         elif item.tries < 3:
             item.due = self.clock() + 2**item.tries
             self.notifications.append(item)

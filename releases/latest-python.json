@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "channel": "python-windows-x64",
-  "version": "3.4.1",
-  "url": "https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v3.4.1_win64.zip",
-  "sha256": "169f0c492bcb5360f357ee93e9cbd547aa9f602ce9e29d58d4c33792eff1d0fe",
-  "notes": "경기 진행 후 로비 복귀 시 누락된 1판을 보상 확인 전에 집계합니다. 클럽 탭의 실제 위치를 찾고 보상 실패 후 감독모드 복귀를 재시도하며 당시 화면을 진단에 첨부합니다."
+  "version": "3.4.2",
+  "url": "https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v3.4.2_win64.zip",
+  "sha256": "e6a48753fc28d4d4da70322d1ddbd21753796b52670b21a57a041ff7eb55e11f",
+  "notes": "프로그램 시작 시와 실행 중 30분마다 새 버전을 확인해 개인 Discord로 버전 번호, 변경 내용과 다운로드 링크를 보냅니다. 성공한 알림은 기록해 중복 전송을 방지합니다."
 }

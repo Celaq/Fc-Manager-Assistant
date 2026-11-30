@@ -97,6 +97,39 @@ class IntegrationTests(TestCase):
             self.assertIn("감독모드 시작", notify.call_args.args[0])
             self.assertIn("20판", notify.call_args.args[1])
 
+    def test_periodic_update_checks_notify_while_running_without_installing(self):
+        from fc_manager.app import Desktop
+        from fc_manager import update
+        app = object.__new__(Desktop)
+        self.assertTrue(hasattr(app, "poll_updates"))
+        app.root, app.discord, app.release_status = Mock(), Mock(), Mock()
+        app.update_button, app.buttons = Mock(), Mock()
+        app.ctx, app.events = self.ctx, Queue()
+        app.install_root, app.active = self.data, "manager"
+        app.checking = app.installing = app.closing = False
+        release = update.Release("3.5.0", update.asset_url("3.5.0"), "a" * 64, "변경 내용")
+        app.available_release = release
+        with patch.object(update, "check_for_update", return_value=release), \
+                patch.object(update, "prepare_update") as prepare, patch.object(update, "activate_update") as activate:
+            app.poll_updates()
+            name, value = app.events.get(timeout=2)
+            app.handle(name, value)
+            prepare.assert_not_called()
+            activate.assert_not_called()
+        app.discord.notify_update.assert_called_once_with(release)
+        app.root.after.assert_called_once_with(30 * 60 * 1000, app.poll_updates)
+        self.assertEqual(app.active, "manager")
+        app.active = ""
+        with patch.object(update, "prepare_update") as prepare, patch.object(update, "activate_update") as activate:
+            app.check_update()
+            name, value = app.events.get(timeout=2)
+            self.assertEqual((name, value), ("installed", release.version))
+            prepare.assert_called_once_with(release, self.data)
+            activate.assert_called_once_with(release, self.data)
+        app.closing = True
+        app.poll_updates()
+        self.assertEqual(app.root.after.call_count, 1)
+
     def test_explicit_start_in_armed_reservation_selects_running_game(self):
         self.controller.maintenance.arm(datetime.now(timezone.utc) + timedelta(hours=1))
         self.controller.commands.put(("start", Options()))

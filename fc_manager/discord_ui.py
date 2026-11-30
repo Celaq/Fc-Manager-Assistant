@@ -15,7 +15,7 @@ def build_discord_tab(parent, service):
     personal_label = StringVar(panel, value=service.personal_status)
     ttk.Label(personal, text="개인 웹훅").grid(row=0, column=0, padx=(0, 6))
     ttk.Entry(personal, textvariable=webhook, show="*").grid(row=0, column=1, sticky="ew")
-    ttk.Checkbutton(personal, text="감독모드 알림 사용", variable=enabled).grid(row=1, column=0, columnspan=2, sticky="w", pady=6)
+    ttk.Checkbutton(personal, text="Discord 알림 사용 (감독모드·업데이트)", variable=enabled).grid(row=1, column=0, columnspan=2, sticky="w", pady=6)
 
     def save(test=False):
         try:

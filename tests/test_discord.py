@@ -8,8 +8,10 @@ from tempfile import TemporaryDirectory
 import subprocess
 import threading
 import unittest
+from unittest.mock import patch
 from PIL import Image
 
+from fc_manager import update
 from fc_manager import discord_io as io
 from fc_manager.discord import DiscordService
 from fc_manager.discord_watch import alert
@@ -173,6 +175,71 @@ class DiscordTests(unittest.TestCase):
         self.service.tick()
         self.finish("personal")
         self.assertIn("알림 꺼짐", self.service.personal_status)
+
+    def test_update_notice_obeys_settings_and_is_saved_only_after_delivery(self):
+        self.assertTrue(hasattr(self.service, "notify_update"))
+        release = update.Release("3.5.0", update.asset_url("3.5.0"), "a" * 64, "판독 개선")
+        self.service.notify_update(release)
+        self.assertFalse(self.service.notifications)
+        self.service.save_webhook(WEBHOOK, False)
+        self.service.notify_update(release)
+        self.assertFalse(self.service.notifications)
+        self.service.save_webhook(WEBHOOK, True)
+        self.service.notify_update(release)
+        self.service.notify_update(release)
+        self.assertEqual(len(self.service.notifications), 1)
+        self.assertNotIn("UpdateNotifiedVersion", json.loads(self.service.settings_path.read_text()))
+        self.service.tick()
+        self.service.notify_update(release)
+        self.assertFalse(self.service.notifications)
+        self.finish("personal")
+        stored = json.loads(self.service.settings_path.read_text())
+        self.assertEqual(stored["UpdateNotifiedVersion"], "3.5.0")
+        self.assertTrue(stored["DiscordEnabled"])
+        self.assertNotIn(WEBHOOK, self.service.settings_path.read_text())
+        reopened = self.client()
+        self.addCleanup(reopened.close)
+        reopened.notify_update(release)
+        reopened.tick()
+        self.assertEqual(len(self.http.requests), 1)
+        self.assertIn("새 버전 3.5", self.http.requests[0][1]["content"])
+        self.assertIn("판독 개선", self.http.requests[0][1]["content"])
+        self.assertIn(release.url, self.http.requests[0][1]["content"])
+        newer = update.Release("3.5.1", update.asset_url("3.5.1"), "b" * 64, "추가 수정")
+        reopened.notify_update(newer)
+        reopened.tick()
+        reopened.jobs["personal"].thread.join(1)
+        reopened.tick()
+        self.assertEqual(len(self.http.requests), 2)
+        reopened.notify_update(release)
+        reopened.notify_update(newer)
+        self.assertFalse(reopened.notifications)
+
+    def test_failed_update_notice_remains_eligible_for_later_retry(self):
+        self.assertTrue(hasattr(self.service, "notify_update"))
+        release = update.Release("3.5.0", update.asset_url("3.5.0"), "a" * 64, "")
+        self.service.save_webhook(WEBHOOK, True)
+        self.http.responses[WEBHOOK].extend([(530, {}), (502, {}), (502, {})])
+        self.service.notify_update(release)
+        for delay in (2, 4, 0):
+            self.service.tick()
+            self.finish("personal")
+            self.now += delay
+        self.assertNotIn("UpdateNotifiedVersion", json.loads(self.service.settings_path.read_text()))
+        self.service.notify_update(release)
+        self.assertEqual(len(self.service.notifications), 1)
+
+    def test_delivered_notice_does_not_repeat_when_receipt_cannot_be_saved(self):
+        self.assertTrue(hasattr(self.service, "notify_update"))
+        self.service.save_webhook(WEBHOOK, True)
+        release = update.Release("3.5.0", update.asset_url("3.5.0"), "a" * 64, "")
+        self.service.notify_update(release)
+        self.service.tick()
+        with patch.object(io, "atomic_text", side_effect=OSError("disk full")):
+            self.finish("personal")
+        self.service.notify_update(release)
+        self.assertFalse(self.service.notifications)
+        self.assertTrue(any("기록 저장 실패" in line for line in self.logs))
 
     def test_snapshot_consent_manual_report_receipt_and_retry(self):
         self.pair()
