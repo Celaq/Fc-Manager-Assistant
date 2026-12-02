@@ -23,7 +23,7 @@ Release Python 3.4.4 through the existing feed after tests, a private 100-image 
 - [x] Run targeted tests and replay all 100 private originals (plus representative scaled images); demand 75 exact matches and 25 conservative unknowns.
 - [x] Obtain one independent read-only review, address material findings with regression tests, and run the affected/full suites.
 - [x] Build 3.4.4 and validate previous updater preserves credentials/statistics/pending transfers.
-- [ ] Publish and verify the public feed and full archive hash.
+- [x] Publish and verify the public feed and full archive hash.
 
 ## Review focus
 
@@ -42,3 +42,4 @@ Release Python 3.4.4 through the existing feed after tests, a private 100-image 
 - Original snapshots are published atomically as a checksum-named pair and verified before reuse. Correction receipts must be present in the durable backup before CSV reconciliation, including retry after interruption. Candidate total/day ordinals must fit the loaded snapshot.
 - The actual updater extracted from 3.4.3 installed the new ZIP while preserving ten personal settings, statistics, diagnostic, backup and pending-transfer files and the previous runtime. Package CRC, SHA-256 and packaged-source equality passed. Private full captures, saved stats and credentials are absent from the archive.
 - Archive SHA-256: `22281c2f797b92f500baedbd2a73ecf92c3861a6eb2b2b5872a4d6c9cd92dfa3` (86,207,743 bytes).
+- Published to `main` and then fetched the live public update feed and entire ZIP. Feed version 3.4.4, byte length and SHA-256 matched the verified local build.
