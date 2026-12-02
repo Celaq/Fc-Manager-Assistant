@@ -47,13 +47,14 @@
 - [x] Run targeted and regression suites; exercise the actual GUI when a display is available.
 - [x] Verify available GitHub permissions and attempt a synthetic API upload/download round trip; record external blockers without changing privacy requirements.
 - [x] Build and inspect Windows 3.4.3; validate updater preserves personal settings and diagnostics.
-- [ ] Publish via the existing authorized channel.
+- [x] Publish via the existing authorized channel.
 
 ## Evidence and remaining account setup
 
 - Native execution plus one independent final read-only review. Review defects were reproduced and fixed for persistent pending batches across new matches/version changes, empty GitHub starter recovery, redirected roots/Windows junctions, malformed settings, two-way updater exclusion and edited upload destinations. The CSV fixture tests now use eligible PNG names and an existing partial-row PNG.
 - 136 Python tests ran with 3 environment/platform skips; 7 coach tests passed. Native Tk was unavailable; callback/widget-state tests and Desktop integration tests covered the new UI behavior.
 - Windows ZIP integrity, source inclusion and SHA-256 passed. The actual updater extracted from 3.4.2 installed 3.4.3 while preserving six personal settings/statistics/pending files and the previous runtime.
+- Published source and the 86,203,016-byte Windows ZIP to `main`. Downloaded the public update feed and the entire public ZIP again; version 3.4.3 and SHA-256 `323d6e245d43f8b455bac0d304072ea803df80fa6c2abc38430c12ff7a02f9ce` matched.
 - Authenticated GitHub identity and existing repository API access worked. Creating the requested private repository returned HTTP 403, `Resource not accessible by integration`.
 - A synthetic draft release could be created and deleted, but binary upload was blocked at the cloud proxy for `uploads.github.com` (CONNECT 403). The temporary draft was removed; no user diagnostics were sent.
 - Saved the reusable environment network draft with `api.github.com` and `uploads.github.com`, preserving preset domains. Draft revision 2 confirms persistence; runtime application and publication still require the environment's review/save controls.
