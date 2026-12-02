@@ -138,6 +138,20 @@ class IntegrationTests(TestCase):
         focus.assert_called_once_with(on_wait=self.ctx.log)
         self.assertTrue(self.controller.manager.running)
 
+    def test_update_install_waits_for_github_transfer(self):
+        from fc_manager.app import Desktop
+        from fc_manager import update
+        app = object.__new__(Desktop)
+        app.root, app.buttons, app.release_status = Mock(), Mock(), Mock()
+        app.events = Queue()
+        app.install_root, app.active = self.data, ""
+        app.github = Mock(busy=True)
+        app.checking = app.installing = app.closing = False
+        app.available_release = update.Release("3.5.0", update.asset_url("3.5.0"), "a" * 64, "")
+        with patch.object(update, "prepare_update"), patch.object(update, "activate_update"):
+            with self.assertRaisesRegex(ValueError, "GitHub|전송"):
+                app.check_update()
+
     def test_exit_debounce_and_relaunch(self):
         state = Presence(False)
         for now, exists, exited in [(0, False, False), (2, True, False), (3, False, False),
@@ -190,6 +204,8 @@ class IntegrationTests(TestCase):
         try:
             root.update_idletasks()
             self.assertEqual(len(app.coach.boxes), 7)
+            self.assertTrue(app.github_upload_button.winfo_exists())
+            self.assertEqual(app.github.repository, "Celaq/fc-manager-diagnostics")
             self.assertIn("먼저", app.remote_command("start"))
             app.start_button.invoke()
             self.assertEqual(app.active, "manager")

@@ -25,6 +25,7 @@ MAX_UNPACKED = 750 * 1024 * 1024
 REQUIRED = {
     "launch.py", "runtime/python.exe", "runtime/pythonw.exe", "runtime/DLLs/_tkinter.pyd",
     "fc_manager/__main__.py", "fc_manager/app.py", "fc_manager/windows.py", "fc_manager/controller.py",
+    "fc_manager/github_diagnostics.py", "fc_manager/github_ui.py",
     "coach_reader/traits.json", "assets/templates/client.png",
     "assets/templates_2560/client.png",
 }

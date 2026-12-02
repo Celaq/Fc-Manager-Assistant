@@ -2,9 +2,13 @@
 
 FC 온라인 감독모드의 화면을 인식해 진행을 보조하는 Windows 도우미입니다.
 
-## Windows Python 배포판 3.4.2
+## Windows Python 배포판 3.4.3
 
-[Windows x64 Python 배포판 다운로드](https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v3.4.2_win64.zip)
+[Windows x64 Python 배포판 다운로드](https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v3.4.3_win64.zip)
+
+**GitHub 자료** 탭에서 본인의 비공개 저장소와 토큰을 연결하면 **미분류 자료 GitHub로 보내기** 버튼으로 미분류 경기 화면과 해당 기록을 ZIP으로 전송할 수 있습니다. **전적** 탭에도 같은 버튼이 있습니다. 한 번에 최대 100건 / 이미지 48 MiB이며, 이미 전송한 동일 자료는 건너뜁니다. 원본과 생성한 ZIP은 `오류확인용_보내기`에 남습니다. 공개 저장소는 거부하며 설정, 토큰과 다른 로그는 ZIP에 넣지 않습니다.
+
+처음에는 GitHub에 **Private 저장소와 README**를 만든 뒤, [Fine-grained 토큰](https://github.com/settings/personal-access-tokens/new)에서 **해당 저장소만 선택하고 Contents → Read and write**를 허용하세요. 프로그램의 **GitHub 자료 → 연결 확인 및 저장**에서 입력합니다. 토큰은 Windows 현 사용자 계정의 DPAPI로 암호화해 `github-diagnostics.json`에 보관합니다. Codex에서 자료를 내려받으려면 Codex의 GitHub 연결에도 이 비공개 저장소 접근 권한을 허용해야 합니다. Mac 서버 변경은 필요 없습니다.
 
 기존 Python 배포판에서 **업데이트 확인**을 누르면 설치할 수 있습니다. Windows 배포본이 실행 중일 때 시작 시와 30분마다 새 버전을 확인해 개인 Discord 웹훅으로 버전 번호, 변경 내용과 다운로드 링크를 보냅니다. 전송에 성공한 버전은 기록해 재시작 후에도 중복 알림을 방지합니다.
 

@@ -12,6 +12,8 @@ from .coach_ui import build_coach_page
 from .controller import Controller, Options
 from .discord import DiscordService
 from .discord_ui import build_discord_tab
+from .github_diagnostics import GitHubDiagnostics
+from .github_ui import build_github_tab
 from .runtime import Context
 from .migrate import import_existing
 
@@ -56,6 +58,9 @@ class Desktop:
         self.history = {}
         self.install_root = Path(os.environ["FC_MANAGER_HOME"]) if os.environ.get("FC_MANAGER_HOME") else None
         self.discord = DiscordService(data, self.remote_status, self.remote_command, self.ctx.log, version=display_version(__version__))
+        self.github = GitHubDiagnostics(data, self.ctx.log, available=lambda: not self.installing and not self.closing)
+        self.github_was_busy = False
+        self.github_status = tk.StringVar(root, value=self.github.status)
         self.status = tk.StringVar(root, "대기 중")
         self.info = tk.StringVar(root)
         self.progress = tk.StringVar(root)
@@ -105,7 +110,7 @@ class Desktop:
         tabs = ttk.Notebook(shell)
         tabs.pack(fill="both", expand=True)
         pages = {}
-        for name in ("진행 설정", "훈련코치", "자동 시작", "Discord 알림", "전적", "실행 기록"):
+        for name in ("진행 설정", "훈련코치", "자동 시작", "Discord 알림", "전적", "GitHub 자료", "실행 기록"):
             pages[name] = ttk.Frame(tabs, padding=8)
             tabs.add(pages[name], text=name)
         self.general_page(pages["진행 설정"])
@@ -113,6 +118,7 @@ class Desktop:
                                       lambda rows, limit: self.launch("coach", (rows, limit)))
         self.maintenance_page(pages["자동 시작"])
         build_discord_tab(pages["Discord 알림"], self.discord)
+        build_github_tab(pages["GitHub 자료"], self.github)
         self.stats_page(pages["전적"])
         log_page = pages["실행 기록"]
         self.logbox = tk.Text(log_page, height=8, bg=BG, fg=FG, wrap="word", state="disabled",
@@ -191,6 +197,10 @@ class Desktop:
         ttk.Label(pane, textvariable=self.reservation, wraplength=800).pack(anchor="w")
 
     def stats_page(self, parent):
+        actions = ttk.Frame(parent)
+        actions.pack(fill="x", pady=(0, 8))
+        self.github_upload_button = self.button(actions, "미분류 자료 GitHub로 보내기", self.github.upload)
+        ttk.Label(parent, textvariable=self.github_status, wraplength=850).pack(anchor="w", pady=(0, 8))
         cols = ("일자", "판수", "승", "무", "패", "미분류", "승률")
         self.table = ttk.Treeview(parent, columns=cols, show="headings")
         for col in cols:
@@ -299,7 +309,8 @@ class Desktop:
                                 (self.capture_button, idle or running), (self.reward_button, running and not self.state["rewards_busy"]),
                                 (self.arm_button, (idle or running) and not self.state["armed"]),
                                 (self.disarm_button, self.state["armed"]),
-                                (self.update_button, not self.checking and not self.installing)):
+                                (self.github_upload_button, not self.github.busy and not self.installing),
+                                (self.update_button, not self.checking and not self.installing and not self.github.busy)):
             widget.state(["!disabled"] if enabled else ["disabled"])
         reward_label = "기부·보상 확인 중" if self.state["rewards_busy"] else (
             "다음 경기 확인 예약 취소" if self.state["reward_pending"] else "다음 경기 후 기부·보상 확인")
@@ -353,7 +364,7 @@ class Desktop:
     def show_notes(self):
         release = self.available_release
         notes = release.notes if release else (
-            "프로그램 시작 시와 실행 중 30분마다 새 버전을 확인해 개인 Discord로 알립니다. 전송한 버전은 기록해 중복 알림을 방지합니다.")
+            "미분류 경기 캡처와 해당 기록을 ZIP으로 묶어 비공개 GitHub에 전송합니다. GitHub 자료에서 저장소와 토큰을 한 번 연결하세요. 이미 전송한 자료는 건너뜁니다.")
         messagebox.showinfo("변경 내용", notes, parent=self.root)
 
     def poll_updates(self):
@@ -371,6 +382,8 @@ class Desktop:
             return
         if release and self.active:
             raise ValueError("실행 중인 작업을 마친 뒤 업데이트하세요.")
+        if release and getattr(getattr(self, "github", None), "busy", False):
+            raise ValueError("GitHub 자료 전송을 마친 뒤 업데이트하세요.")
         self.checking, self.installing = not bool(release), bool(release)
         self.release_status.set("업데이트 설치 중" if release else "업데이트 확인 중")
         self.buttons()
@@ -440,6 +453,10 @@ class Desktop:
                     if "F9" in keys and (not self.active or (self.state["armed"] and not self.state["running"])):
                         self.invoke(self.start_manager)
                 self.discord.tick()
+                self.github_status.set(self.github.repository + " · " + self.github.status)
+                if self.github_was_busy != self.github.busy:
+                    self.github_was_busy = self.github.busy
+                    self.buttons()
         except Exception as exc:
             self.status.set(f"상태 확인 오류 · {exc}")
         if self.closing and not self.control.busy:
@@ -453,4 +470,5 @@ class Desktop:
             self.status.set("업데이트 설치를 마친 뒤 종료할 수 있습니다.")
             return
         self.closing = True
+        self.github.close()
         self.control.stop()

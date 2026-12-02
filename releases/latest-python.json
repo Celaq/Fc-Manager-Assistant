@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "channel": "python-windows-x64",
-  "version": "3.4.2",
-  "url": "https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v3.4.2_win64.zip",
-  "sha256": "e6a48753fc28d4d4da70322d1ddbd21753796b52670b21a57a041ff7eb55e11f",
-  "notes": "프로그램 시작 시와 실행 중 30분마다 새 버전을 확인해 개인 Discord로 버전 번호, 변경 내용과 다운로드 링크를 보냅니다. 성공한 알림은 기록해 중복 전송을 방지합니다."
+  "version": "3.4.3",
+  "url": "https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v3.4.3_win64.zip",
+  "sha256": "323d6e245d43f8b455bac0d304072ea803df80fa6c2abc38430c12ff7a02f9ce",
+  "notes": "미분류 경기 화면과 해당 기록을 ZIP으로 묶어 비공개 GitHub 저장소에 전송합니다. GitHub 자료 탭에서 저장소와 토큰을 한 번 연결하세요. 실패한 전송은 같은 ZIP으로 재시도하며 이미 전송한 자료는 건너뜁니다. Mac 서버 변경은 필요 없습니다."
 }
