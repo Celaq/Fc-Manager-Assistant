@@ -2,9 +2,15 @@
 
 FC 온라인 감독모드의 화면을 인식해 진행을 보조하는 Windows 도우미입니다.
 
-## Windows Python 배포판 3.4.3
+## Windows Python 배포판 3.4.4
 
-[Windows x64 Python 배포판 다운로드](https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v3.4.3_win64.zip)
+[Windows x64 Python 배포판 다운로드](https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v3.4.4_win64.zip)
+
+**미분류 승무패 판독 개선:** 경기 결과 화면을 놓친 뒤 로비로 돌아오면 마지막 전적 칸의 글자와 색을 함께 확인해 승·무·패를 집계합니다. 개별 스코어가 보이지 않으면 `승 확인 · 스코어 미확인`처럼 표시합니다. 경기 전후 로비 전적이 그대로면 새 경기로 집계하지 않습니다.
+
+업데이트 후 첫 실행부터 기존 미분류 기록과 저장된 로비 PNG도 재판독합니다. 판독 근거가 확실하고 기존 일별·전체 미분류 수와 일치하는 기록만 보정하며 전체 경기 수는 유지합니다. 변경 전 전적과 목록은 `오류확인용_보내기/repairs`에 백업합니다. 보정 내역을 전적과 함께 저장해 재실행해도 중복으로 반영하지 않습니다. 새 시즌의 빈 전적 칸이나 시즌 승급·강등 요약만 있는 화면은 미분류로 유지합니다.
+
+진행 중인 경기의 확인 버튼을 누르기 전 화면을 `오류확인용_보내기/captures/match-result-before-confirm.png`에 보관합니다. 이번 경기 결과를 확정하지 못하면 해당 경기의 최근 확인 전 화면을 미분류 샘플로 남겨 GitHub 진단 전송에 포함합니다.
 
 **GitHub 자료** 탭에서 본인의 비공개 저장소와 토큰을 연결하면 **미분류 자료 GitHub로 보내기** 버튼으로 미분류 경기 화면과 해당 기록을 ZIP으로 전송할 수 있습니다. **전적** 탭에도 같은 버튼이 있습니다. 한 번에 최대 100건 / 이미지 48 MiB이며, 이미 전송한 동일 자료는 건너뜁니다. 원본과 생성한 ZIP은 `오류확인용_보내기`에 남습니다. 공개 저장소는 거부하며 설정, 토큰과 다른 로그는 ZIP에 넣지 않습니다.
 

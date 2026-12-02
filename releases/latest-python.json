@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "channel": "python-windows-x64",
-  "version": "3.4.3",
-  "url": "https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v3.4.3_win64.zip",
-  "sha256": "323d6e245d43f8b455bac0d304072ea803df80fa6c2abc38430c12ff7a02f9ce",
-  "notes": "미분류 경기 화면과 해당 기록을 ZIP으로 묶어 비공개 GitHub 저장소에 전송합니다. GitHub 자료 탭에서 저장소와 토큰을 한 번 연결하세요. 실패한 전송은 같은 ZIP으로 재시도하며 이미 전송한 자료는 건너뜁니다. Mac 서버 변경은 필요 없습니다."
+  "version": "3.4.4",
+  "url": "https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v3.4.4_win64.zip",
+  "sha256": "22281c2f797b92f500baedbd2a73ecf92c3861a6eb2b2b5872a4d6c9cd92dfa3",
+  "notes": "미분류 승무패 판독을 개선했습니다. 로비의 마지막 전적 글자와 색을 함께 읽고, 기존 미분류도 저장된 이미지로 재판독합니다. 경기 수를 유지하며 전적과 목록을 먼저 백업하고 중복 보정을 방지합니다. 확인 버튼을 누르기 전 화면을 보관해 진단 자료로 남깁니다."
 }

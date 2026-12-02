@@ -364,7 +364,7 @@ class Desktop:
     def show_notes(self):
         release = self.available_release
         notes = release.notes if release else (
-            "미분류 경기 캡처와 해당 기록을 ZIP으로 묶어 비공개 GitHub에 전송합니다. GitHub 자료에서 저장소와 토큰을 한 번 연결하세요. 이미 전송한 자료는 건너뜁니다.")
+            "결과 화면을 놓치면 로비의 마지막 승·무·패를 읽습니다. 기존 미분류 기록도 저장된 화면으로 재판독하며, 경기 수는 유지하고 변경 전 전적과 목록을 진단 폴더의 repairs에 백업합니다. 확인 버튼을 누르기 전 화면을 보관해 미분류 진단 자료에 사용합니다.")
         messagebox.showinfo("변경 내용", notes, parent=self.root)
 
     def poll_updates(self):

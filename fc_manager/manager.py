@@ -2,12 +2,15 @@
 
 from dataclasses import dataclass
 from datetime import datetime
+import os
+from pathlib import Path
+import tempfile
 from time import monotonic
 
 import numpy as np
 
-from .manager_stats import MatchStats, append_csv
-from .manager_vision import REWARD, Detector, is_reward, read_points, read_score, reference_frame
+from .manager_stats import MatchStats, RESULT_NAMES, append_csv
+from .manager_vision import REWARD, Detector, is_reward, read_lobby_result, read_points, read_score, reference_frame
 
 
 @dataclass
@@ -18,6 +21,13 @@ class ResultSampling:
     last_rank: int | str | None = None
     missing_until: float | None = None
     initial_image: object | None = None
+
+
+@dataclass
+class ResultEvidence:
+    image: object
+    captured_at: float
+    label: str
 
 
 class Manager:
@@ -40,6 +50,8 @@ class Manager:
         self.last_alert = -float("inf")
         self.last_result_report = -float("inf")
         self.result_reports = 0
+        self.result_evidence = None
+        self.lobby_baseline = None
 
     def confirm_rank(self, points):
         if not isinstance(points, int) or not 1000 <= points <= 9999:
@@ -78,6 +90,8 @@ class Manager:
         self.pending = self.resync_first = self.resume_at = None
         self.tier_wait = None
         self.result_probe_since = None
+        self.result_evidence = None
+        self.lobby_baseline = None
         self.match_active = False
         self.match_seen = False
         self.previous = self.last_button = None
@@ -259,9 +273,19 @@ class Manager:
         if match:
             self._act(match, image)
 
-    def _record_match(self, score, image, reading=None):
-        result = self.stats.register(score, image)
+    def _record_match(self, score, image, reading=None, *, fallback=False):
+        outcome, sample_image = None, image
+        if fallback and score is None:
+            lobby = read_lobby_result(reference_frame(image))
+            if lobby:
+                outcome = lobby.outcome
+                self.ctx.log(f"로비 최근 전적 {lobby.played}번째 · {RESULT_NAMES[outcome]} 확인 · 스코어 미확인")
+            elif self.result_evidence and self.clock() - self.result_evidence.captured_at <= 90:
+                sample_image = self.result_evidence.image
+                self.ctx.log(f"미분류 경기 · 확인 전 화면 보관 ({self.result_evidence.label})")
+        result = self.stats.register(score, sample_image, outcome=outcome)
         self.result_counted, self.pending = True, None
+        self.result_evidence = None
         self.match_active = False
         self.match_seen = False
         self.run_count += 1
@@ -269,7 +293,8 @@ class Manager:
             self._park_result(reading)
         if self.limit and self.run_count >= self.limit:
             self.finish_after = self.required_finish = True
-        score_text = f"{score[0]}:{score[1]}" if score else "미분류"
+        score_text = (f"{score[0]}:{score[1]}" if score is not None else
+                      "미분류" if result == "unclassified" else RESULT_NAMES[result] + " · 스코어 미확인")
         self.ctx.log(f"경기 완료 {score_text} ({result}) · {self.summary()}")
         if self.limit and self.run_count == self.limit:
             self.ctx.notify(f"FC 감독모드 설정 {self.limit}판 완료", self.summary())
@@ -300,6 +325,28 @@ class Manager:
                 return True
         return not self.finish_after and self.on_lobby is not None and self.on_lobby()
 
+    def _remember_result(self, button, image):
+        if (button.file not in {"click_2", "click_3", "reward_next"}
+                or not self.match_active or not self.match_seen or self.result_counted
+                or not self._game_frame()):
+            return
+        self.result_evidence = ResultEvidence(image.copy(), self.clock(), button.label)
+        folder = self.stats.diagnostics / "captures"
+        staged = None
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=folder, suffix=".png", delete=False) as file:
+                staged = Path(file.name)
+                image.save(file, format="PNG")
+                file.flush()
+                os.fsync(file.fileno())
+            os.replace(staged, folder / "match-result-before-confirm.png")
+        except OSError as exc:
+            self.ctx.log(f"확인 전 결과 화면 저장 실패 · {exc}")
+        finally:
+            if staged:
+                staged.unlink(missing_ok=True)
+
     def _act(self, match, image):
         button = match.button
         if (button.file.startswith("tier_") or button == REWARD) and not self._game_frame():
@@ -307,10 +354,17 @@ class Manager:
         if self.ctx.stop_requested():
             self.stop()
             return
+        self._remember_result(button, image)
         if button.file == "click_1":
             if self._game_frame() and self.match_active and self.match_seen and not self.result_counted:
-                self.ctx.log("경기 진행 후 감독모드 로비 복귀 확인 · 누락된 이번 경기 1판 집계")
-                self._record_match(None, image)
+                lobby = read_lobby_result(reference_frame(image))
+                if lobby and lobby == self.lobby_baseline:
+                    self.ctx.log("로비 전적에 추가된 경기가 없어 집계를 보류했습니다.")
+                    self.match_active = self.match_seen = False
+                    self.result_evidence = None
+                else:
+                    self.ctx.log("경기 진행 후 감독모드 로비 복귀 확인 · 누락된 이번 경기 1판 집계")
+                    self._record_match(None, image, fallback=True)
             if self.result_counted and self.finish_after:
                 self.stop(f"설정 {self.limit}판 완료" if self.limit and self.run_count >= self.limit else "이번 판 완료")
                 return
@@ -332,7 +386,7 @@ class Manager:
         self.tier_wait = None
         if button.file == "tier_result" and self.match_active and not self.result_counted:
             self.ctx.log("경기 진행 후 등급 결과 확인 · 누락된 이번 경기 1판 집계")
-            self._record_match(None, image)
+            self._record_match(None, image, fallback=True)
         if match.tier in {"강등", "승급"} and self.last_tier_notice is None:
             self.last_tier_notice = match.tier
             self.ctx.notify("감독모드 " + match.tier, self.summary())
@@ -356,6 +410,8 @@ class Manager:
                 self.ctx.log(f"승급·강등 진단 화면 저장 실패 · {exc}")
             self.tier_samples += 1
             self.last_tier_sample = self.stats.session["Count"]
+        if button.file == "click_1" and self._game_frame():
+            self.lobby_baseline = read_lobby_result(reference_frame(image))
         if button.action == "click":
             self.ctx.click(match.x, match.y)
         elif button.action != "none":
@@ -364,13 +420,16 @@ class Manager:
             if button.file == "click_1":
                 self.match_active = False
                 self.match_seen = False
+                self.result_evidence = None
                 self.result_counted = False
                 self.last_tier_notice = self.last_tier_sample = None
             elif button.file == "network_confirm":
                 self.match_active = False
                 self.match_seen = False
+                self.result_evidence = None
             elif button.file in {"click_4", "skip", "s", "esc"} and self._game_frame():
                 if not self.match_active:
+                    self.result_evidence = None
                     self.last_tier_notice = self.last_tier_sample = None
                     self.ctx.log("경기 진행 확인 · 이번 경기 결과 추적")
                 self.match_active = True
@@ -455,6 +514,7 @@ class Manager:
             self.pause_count += 1
         self.paused = True
         self.resume_at = self.pending = self.resync_first = None
+        self.result_evidence = None
         self.status = "FC 창 대기 중"
         self.due = self.clock() + 0.15
 

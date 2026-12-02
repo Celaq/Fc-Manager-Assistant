@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -106,6 +107,74 @@ def _score_digit(frame, x1, x2):
 def read_score(frame):
     left, right = _score_digit(frame, 0.40, 0.50), _score_digit(frame, 0.50, 0.59)
     return None if left is None or right is None else (left, right)
+
+
+@dataclass(frozen=True)
+class LobbyResult:
+    outcome: str
+    played: int
+    signature: bytes
+
+
+def _tile_color(region):
+    r, g, b = np.median(region, axis=(0, 1)).tolist()
+    if g >= 160 and g - r >= 80 and g - b >= 65:
+        return "win"
+    spread, mean = max(r, g, b) - min(r, g, b), (r + g + b) / 3
+    if spread <= 30 and mean >= 150:
+        return "draw"
+    if spread <= 30 and 65 <= mean < 130:
+        return "loss"
+    if 30 <= r <= 80 and r + 10 <= g <= 110 and r + 10 <= b <= 110:
+        return "empty"
+    return None
+
+
+def read_lobby_result(frame):
+    """Read an explicit last season tile, never infer a score or use a season total."""
+    if frame.shape[:2] != (759, 1296):
+        return None
+    x, y, w, h, encoded = patterns.LOBBY_LABEL
+    if not ink_matches(frame[y:y + h, x:x + w].mean(axis=2) < 90, encoded, 100):
+        return None
+    results, ended = [], False
+    for slot in range(10):
+        offset = round(slot * 19.5)
+        outcome = _tile_color(frame[279:284, 224 + offset:227 + offset])
+        if outcome == "empty":
+            # A covered swatch is not enough to hide an occupied tile. Check
+            # the interior for remaining glyphs or a conflicting background.
+            region = frame[278:316, 222 + offset:237 + offset].astype(np.int16)
+            r, g, b = region[:, :, 0], region[:, :, 1], region[:, :, 2]
+            empty = ((r >= 30) & (r <= 80) & (g >= r + 10) & (g <= 110)
+                     & (b >= r + 10) & (b <= 110))
+            if np.mean(empty) < 0.98:
+                return None
+            ended = True
+            continue
+        if outcome is None or ended:
+            return None
+        glyphs = (patterns.LOBBY_GLYPHS[outcome], *patterns.LOBBY_GLYPH_VARIANTS[outcome])
+        matched = False
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                region = frame[287 + dy:308 + dy, 222 + offset + dx:238 + offset + dx]
+                ink = region.min(axis=2) >= 160 if outcome == "loss" else region.mean(axis=2) < 90
+                if any(ink_matches(ink, glyph, 16) for glyph in glyphs):
+                    matched = True
+                    break
+            if matched:
+                break
+        if not matched:
+            return None
+        results.append(outcome)
+    if not results:
+        return None
+    # Include division text and the whole sequence when checking whether the
+    # lobby advanced after a game. Animated badges and the account header are excluded.
+    division = np.packbits(frame[190:223, 220:560].min(axis=2) >= 140).tobytes()
+    signature = hashlib.sha256(division + "/".join(results).encode("ascii")).digest()
+    return LobbyResult(results[-1], len(results), signature)
 
 
 def read_points(frame):
