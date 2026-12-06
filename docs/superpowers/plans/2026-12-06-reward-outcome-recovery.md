@@ -17,7 +17,7 @@ Use the same anchored reward reader for live sampling, fresh same-match pre-conf
 - [x] Replay both private corpora, including negative scenes and resized captures; verify startup repair and repeated startup.
 - [x] Run affected and full suites; obtain independent review and fix material findings.
 - [x] Build 3.4.5; verify ZIP/source checks and preservation with the actual 3.4.4 updater.
-- [ ] Publish and verify the live public feed and full ZIP checksum.
+- [x] Publish and verify the live public feed and full ZIP checksum.
 
 ## Verification and final review
 
@@ -30,3 +30,4 @@ Use the same anchored reward reader for live sampling, fresh same-match pre-conf
 - Final ruling: native Windows game timing remains a user-PC verification limit because no live FC Online session is available here. Automated image and event-loop replays establish classification and control flow; actual transitions may differ.
 - Built the portable 3.4.5 ZIP and verified CRC, SHA-256 and equality of packaged Python source. The actual updater extracted from 3.4.4 installed it while preserving eleven personal settings, credentials, statistics, repair snapshots and pending-transfer files, the prior runtime and the stable launcher. No private full captures or saved user settings are packaged.
 - Archive SHA-256: `e967feed53d6f38d071b849aafe3ae181d284ed27e920cb816e5a913af226b23` (86,209,468 bytes).
+- Published implementation commit `822d7fc` to `main`. Fetched the exact public update-feed URL and streamed the entire public ZIP; version 3.4.5, byte length and SHA-256 matched the verified local build.
