@@ -45,6 +45,8 @@ def bright_points(frame, coords, threshold):
 
 
 def is_reward(frame):
+    if is_reward_summary(frame):
+        return True
     landmarks = ((480, 240), (640, 240), (180, 320), (380, 350))
     if bright_points(frame, landmarks, 225):
         return True
@@ -107,6 +109,46 @@ def _score_digit(frame, x1, x2):
 def read_score(frame):
     left, right = _score_digit(frame, 0.40, 0.50), _score_digit(frame, 0.50, 0.59)
     return None if left is None or right is None else (left, right)
+
+
+def _reward_label(frame, label, *, dark=False):
+    x, y, w, h, encoded = label
+    region = frame[y:y + h, x:x + w]
+    ink = region.mean(axis=2) < 90 if dark else region.min(axis=2) >= 110
+    return ink_matches(ink, encoded, 40)
+
+
+def is_reward_summary(frame):
+    """Identify the selected reward tab and its official-match row."""
+    return (frame.shape[:2] == (759, 1296)
+            and _reward_label(frame, patterns.REWARD_TAB, dark=True)
+            and _reward_label(frame, patterns.REWARD_OFFICIAL))
+
+
+@dataclass(frozen=True)
+class RewardResult:
+    outcome: str
+    score: tuple | None
+
+
+def read_reward_result(frame):
+    """Read this match's explicit points, cross-checking any visible goals."""
+    if (not is_reward_summary(frame)
+            or not _reward_label(frame, patterns.REWARD_POINTS_LABEL)
+            or not _reward_label(frame, patterns.REWARD_POINTS_SUFFIX)):
+        return None
+    observed = (frame[321:345, 1005:1021].min(axis=2) >= 110).ravel()
+    distances = sorted((np.count_nonzero(observed != bits(encoded, 384)), outcome)
+                       for outcome, encoded in patterns.REWARD_DIGITS.items())
+    (best, outcome), (second, _) = distances[:2]
+    if best > 14 or second - best < 12:
+        return None
+    score = read_score(frame)
+    if score is not None:
+        scored = 'win' if score[0] > score[1] else 'loss' if score[0] < score[1] else 'draw'
+        if outcome != scored:
+            return None
+    return RewardResult(outcome, score)
 
 
 @dataclass(frozen=True)

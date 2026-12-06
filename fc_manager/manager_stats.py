@@ -13,6 +13,7 @@ import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 
 from .discord_io import atomic_text
 
@@ -164,7 +165,9 @@ class MatchStats:
             self.log(f"경기 샘플 목록 읽기 실패: {exc}")
         self.daily.update(imported)
 
-    def register(self, score, frame, *, outcome=None):
+    def register(self, score, frame, *, outcome=None, conflict=""):
+        if conflict and (score is not None or outcome is not None):
+            raise ValueError("결과 근거가 다른 경기는 미분류로만 저장할 수 있습니다.")
         result = (
             "unclassified"
             if score is None
@@ -186,7 +189,7 @@ class MatchStats:
         self.session = add_result(self.session, result)
         self.daily, self.total = history, total
         try:
-            self._samples(frame, result, score, today)
+            self._samples(frame, result, score, today, conflict=conflict)
         except OSError as exc:
             self.log(f"경기 결과 샘플 저장 실패: {exc}")
         return result
@@ -296,8 +299,11 @@ class MatchStats:
                 with Image.open(io.BytesIO(data)) as frame:
                     if frame.format != "PNG" or frame.width > 5120 or frame.height > 2880:
                         continue
-                    from .manager_vision import read_lobby_result, reference_frame
-                    reading = read_lobby_result(reference_frame(frame))
+                    if frame.info.get("fc_manager.result_conflict"):
+                        continue
+                    from .manager_vision import read_lobby_result, read_reward_result, reference_frame
+                    ref = reference_frame(frame)
+                    reading = read_reward_result(ref) or read_lobby_result(ref)
             except (OSError, ValueError, Image.DecompressionBombError):
                 continue
             if reading:
@@ -334,7 +340,7 @@ class MatchStats:
         if changed:
             self._write_sample_index(rows)
 
-    def _samples(self, frame, result, score, today):
+    def _samples(self, frame, result, score, today, *, conflict=""):
         now = datetime.now(KST)
         date = now.strftime("%Y-%m-%d %H:%M:%S")
         counts = [self.session["Count"], today["Count"], self.total["Count"]]
@@ -342,7 +348,12 @@ class MatchStats:
         result_dir = self.diagnostics / "result_samples"
         result_dir.mkdir(parents=True, exist_ok=True)
         name = f"Result_{now:%Y%m%d_%H%M%S}_{suffix}.png"
-        frame.save(result_dir / name)
+        metadata = PngInfo()
+        if conflict:
+            # The original pixels remain available for review, but this one
+            # image cannot resolve disagreement between two same-match sources.
+            metadata.add_text("fc_manager.result_conflict", conflict)
+        frame.save(result_dir / name, pnginfo=metadata)
         append_csv(
             result_dir / "samples.csv",
             ["time", "session", "today", "total", "result", "file"],

@@ -330,6 +330,10 @@ class ResultFlowTests(unittest.TestCase):
                     self.assertEqual(saved.getpixel((100, 100)), (123, 45, 67))
         self.ctx.click.side_effect = clicked
         self.act('click_3', source)
+        self.assertFalse(path.exists())
+        self.now = 2.1
+        self.act('click_3', source)
+        self.ctx.click.assert_called_once_with(10, 20)
         self.act('click_1', lobby([]), 100, 200)
         folder = self.manager.stats.diagnostics / 'result_samples'
         with (folder / 'samples.csv').open(encoding='utf-8-sig', newline='') as file:
@@ -349,7 +353,10 @@ class ResultFlowTests(unittest.TestCase):
         empty = lobby([])
         self.act('s', source)
         self.act('click_3', source)
-        self.now = 91
+        self.now = 2.1
+        self.act('click_3', source)
+        self.assertIsNotNone(self.manager.result_evidence)
+        self.now = 93
         self.act('click_1', empty)
         self.act('s', empty)
         self.act('click_1', empty)
@@ -365,6 +372,8 @@ class ResultFlowTests(unittest.TestCase):
         source = Image.new('RGB', (1280, 720), (123, 45, 67))
         current = lobby(['win'])
         self.act('s', source)
+        self.act('click_3', source)
+        self.now = 2.1
         self.act('click_3', source)
         self.act('click_1', current)
         self.act('click_1', current)

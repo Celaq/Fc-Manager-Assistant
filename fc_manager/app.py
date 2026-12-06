@@ -364,7 +364,7 @@ class Desktop:
     def show_notes(self):
         release = self.available_release
         notes = release.notes if release else (
-            "결과 화면을 놓치면 로비의 마지막 승·무·패를 읽습니다. 기존 미분류 기록도 저장된 화면으로 재판독하며, 경기 수는 유지하고 변경 전 전적과 목록을 진단 폴더의 repairs에 백업합니다. 확인 버튼을 누르기 전 화면을 보관해 미분류 진단 자료에 사용합니다.")
+            "스코어가 흐린 경기 보상 화면도 승점 0·1·3점을 확인해 승·무·패를 읽습니다. 스코어와 승점이 다르면 확정하지 않으며, 확인 버튼을 누르기 전에 화면 전환을 기다립니다. 기존 미분류도 저장된 보상·로비 화면으로 재판독합니다. 경기 수는 유지하고 변경 전 전적과 목록을 진단 폴더의 repairs에 백업합니다.")
         messagebox.showinfo("변경 내용", notes, parent=self.root)
 
     def poll_updates(self):

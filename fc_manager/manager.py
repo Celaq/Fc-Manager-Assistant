@@ -10,12 +10,17 @@ from time import monotonic
 import numpy as np
 
 from .manager_stats import MatchStats, RESULT_NAMES, append_csv
-from .manager_vision import REWARD, Detector, is_reward, read_lobby_result, read_points, read_score, reference_frame
+from .manager_vision import (
+    REWARD, Detector, RewardResult, is_reward, is_reward_summary,
+    read_lobby_result, read_points, read_reward_result, read_score, reference_frame,
+)
 
 
 @dataclass
 class ResultSampling:
     score: tuple | None = None
+    outcome: str | None = None
+    last_outcome: str | None = None
     score_attempts: int = 0
     rank_attempts: int = 0
     last_rank: int | str | None = None
@@ -28,6 +33,7 @@ class ResultEvidence:
     image: object
     captured_at: float
     label: str
+    reading: RewardResult | None = None
 
 
 class Manager:
@@ -89,6 +95,7 @@ class Manager:
         self.last = {}
         self.pending = self.resync_first = self.resume_at = None
         self.tier_wait = None
+        self.confirm_wait = None
         self.result_probe_since = None
         self.result_evidence = None
         self.lobby_baseline = None
@@ -250,7 +257,18 @@ class Manager:
                 self.ctx.report("경기 결과 재확인 실패 · 판수 집계 보류", sample.initial_image)
             return
         sample.missing_until = None
-        if sample.score is None and sample.score_attempts < 13:
+        self._remember_result(REWARD, image)
+        if is_reward_summary(ref):
+            result = read_reward_result(ref)
+            sample.score_attempts += 1
+            confirmed = result is not None and result.outcome == sample.last_outcome
+            sample.last_outcome = result.outcome if result else None
+            sample.score = result.score if result and confirmed else None
+            sample.outcome = result.outcome if result and confirmed else None
+            if not confirmed and sample.score_attempts < 13:
+                self.due = self.clock() + 0.25
+                return
+        elif sample.score is None and sample.score_attempts < 13:
             sample.score = read_score(ref)
             sample.score_attempts += 1
             if sample.score is None and sample.score_attempts < 13:
@@ -267,25 +285,46 @@ class Manager:
                 return
             if not confirmed:
                 reading = None
-        self._record_match(sample.score, image, reading)
+        self._record_match(sample.score, image, reading, outcome=sample.outcome)
         # Verify 'Next' is still visible in the settled result before advancing.
         match = self.detector.detect(image, ref, self.clock(), self.last, context_override=REWARD)
         if match:
             self._act(match, image)
 
-    def _record_match(self, score, image, reading=None, *, fallback=False):
-        outcome, sample_image = None, image
+    def _record_match(self, score, image, reading=None, *, fallback=False, outcome=None):
+        sample_image = image
+        evidence = self.result_evidence
+        if evidence and self.clock() - evidence.captured_at > 90:
+            evidence = None
+        conflict = ""
         if fallback and score is None:
             lobby = read_lobby_result(reference_frame(image))
             if lobby:
                 outcome = lobby.outcome
-                self.ctx.log(f"로비 최근 전적 {lobby.played}번째 · {RESULT_NAMES[outcome]} 확인 · 스코어 미확인")
-            elif self.result_evidence and self.clock() - self.result_evidence.captured_at <= 90:
-                sample_image = self.result_evidence.image
-                self.ctx.log(f"미분류 경기 · 확인 전 화면 보관 ({self.result_evidence.label})")
-        result = self.stats.register(score, sample_image, outcome=outcome)
+                if evidence and evidence.reading and evidence.reading.outcome != outcome:
+                    conflict = f"reward={evidence.reading.outcome};lobby={outcome}"
+                else:
+                    self.ctx.log(f"로비 최근 전적 {lobby.played}번째 · {RESULT_NAMES[outcome]} 확인 · 스코어 미확인")
+            elif evidence:
+                sample_image = evidence.image
+                result = evidence.reading
+                if result:
+                    outcome, score = result.outcome, result.score
+                    self.ctx.log(f"확인 전 경기 보상 · {RESULT_NAMES[outcome]} 확인")
+        if score is not None and outcome:
+            scored = 'win' if score[0] > score[1] else 'loss' if score[0] < score[1] else 'draw'
+            if scored != outcome:
+                conflict = f"reward={outcome};score={score[0]}:{score[1]}"
+        if conflict:
+            self.ctx.log("경기 결과 근거 불일치 · 미분류 유지 · " + conflict)
+            score = outcome = None
+        if score is None and outcome is None and evidence:
+            sample_image = evidence.image
+            self.ctx.log(f"미분류 경기 · 확인 전 화면 보관 ({evidence.label})")
+        result = self.stats.register(score, sample_image, outcome=outcome, conflict=conflict)
         self.result_counted, self.pending = True, None
         self.result_evidence = None
+        self.confirm_wait = None
         self.match_active = False
         self.match_seen = False
         self.run_count += 1
@@ -327,10 +366,16 @@ class Manager:
 
     def _remember_result(self, button, image):
         if (button.file not in {"click_2", "click_3", "reward_next"}
-                or not self.match_active or not self.match_seen or self.result_counted
+                or not (self.match_active and self.match_seen or self.pending and button == REWARD)
+                or self.result_counted
                 or not self._game_frame()):
             return
-        self.result_evidence = ResultEvidence(image.copy(), self.clock(), button.label)
+        reading = read_reward_result(reference_frame(image))
+        if (self.result_evidence and self.result_evidence.reading
+                and self.clock() - self.result_evidence.captured_at <= 90):
+            if not reading or reading == self.result_evidence.reading:
+                return
+        self.result_evidence = ResultEvidence(image.copy(), self.clock(), button.label, reading)
         folder = self.stats.diagnostics / "captures"
         staged = None
         try:
@@ -354,7 +399,19 @@ class Manager:
         if self.ctx.stop_requested():
             self.stop()
             return
-        self._remember_result(button, image)
+        if (button.file in {"click_2", "click_3"} and self.match_active and self.match_seen
+                and not self.result_counted and self._game_frame()):
+            now = self.clock()
+            if self.confirm_wait is None:
+                self.confirm_wait = now + 2
+            if now < self.confirm_wait:
+                self.status = "경기 결과 화면 전환 대기 중"
+                self.due = now + 0.25
+                return
+        else:
+            self.confirm_wait = None
+        if button != REWARD:
+            self._remember_result(button, image)
         if button.file == "click_1":
             if self._game_frame() and self.match_active and self.match_seen and not self.result_counted:
                 lobby = read_lobby_result(reference_frame(image))
@@ -372,6 +429,7 @@ class Manager:
                 return
         if button == REWARD and not self.result_counted:
             self.pending = ResultSampling(initial_image=image.copy())
+            self._remember_result(button, image)
             self.status = "경기 결과 화면 안정화 중"
             self.due = self.clock() + 3.5
             return
@@ -417,6 +475,7 @@ class Manager:
         elif button.action != "none":
             self.ctx.key(button.action)
         if button.action != "none":
+            self.confirm_wait = None
             if button.file == "click_1":
                 self.match_active = False
                 self.match_seen = False
@@ -499,6 +558,8 @@ class Manager:
             self.result_probe_since = None
         if match is None or not match.button.file.startswith("tier_"):
             self.tier_wait = None
+        if match is None or match.button.file not in {"click_2", "click_3"}:
+            self.confirm_wait = None
         if match is None or match.button.file != "click_1":
             self.resync_first = None
         if match:
@@ -514,6 +575,7 @@ class Manager:
             self.pause_count += 1
         self.paused = True
         self.resume_at = self.pending = self.resync_first = None
+        self.confirm_wait = None
         self.result_evidence = None
         self.status = "FC 창 대기 중"
         self.due = self.clock() + 0.15
