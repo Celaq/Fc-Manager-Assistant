@@ -1,13 +1,18 @@
 """Korean Windows desktop UI. Automation and downloads run off the Tk event loop."""
 import os
 import threading
+from time import monotonic
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from queue import Empty, Queue
 import tkinter as tk
-from tkinter import filedialog, font, messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 
 from . import __version__, display_version, update
+from .dashboard import Shell, theme, BG, TEXT as FG
+from .analysis_ui import AnalysisPage
+from .nexon_ui import NexonPage
+from .profiles import Profiles
 from .coach_ui import build_coach_page
 from .controller import Controller, Options
 from .discord import DiscordService
@@ -20,31 +25,6 @@ from .migrate import import_existing
 
 KST = timezone(timedelta(hours=9))
 UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000
-BG, SURFACE, FG, SUBTLE, TEAL = "#101822", "#1a2634", "#f0f5f7", "#acc0cc", "#167c70"
-
-
-def setup_style(root):
-    root.configure(bg=BG)
-    style = ttk.Style(root)
-    style.theme_use("clam")
-    font.nametofont("TkDefaultFont").configure(family="Malgun Gothic", size=10)
-    style.configure(".", background=SURFACE, foreground=FG, fieldbackground="#243548", bordercolor="#344556")
-    style.configure("TNotebook", background=BG, tabmargins=(0, 0, 0, 0))
-    style.configure("TNotebook.Tab", padding=(12, 8))
-    style.map("TNotebook.Tab", background=[("selected", TEAL)])
-    style.configure("TButton", padding=(10, 6))
-    style.map("TButton", background=[("active", "#345065")], foreground=[("disabled", "#82939f")])
-    style.configure("Start.TButton", background=TEAL, foreground="white")
-    style.map("Start.TButton", background=[("active", "#238d81")])
-    style.configure("Title.TLabel", font=("Malgun Gothic", 19, "bold"), background=BG)
-    style.configure("Status.TLabel", font=("Malgun Gothic", 14, "bold"))
-    style.configure("Detail.TLabel", foreground=SUBTLE)
-    style.configure("Treeview", rowheight=26)
-    style.map("TCombobox", fieldbackground=[("readonly", "#243548")], foreground=[("readonly", FG)])
-    root.option_add("*TCombobox*Listbox.background", "#243548")
-    root.option_add("*TCombobox*Listbox.foreground", FG)
-
-
 class Desktop:
     def __init__(self, root, game, assets, data):
         self.root, self.data, self.game = root, data, game
@@ -86,48 +66,36 @@ class Desktop:
     def window(self):
         r = self.root
         r.title(f"FC Manager {display_version(__version__)} · Python")
-        r.geometry("1000x740")
-        r.minsize(870, 640)
-        setup_style(r)
-        shell = ttk.Frame(r, padding=(16, 10, 16, 12), style="TFrame")
-        shell.pack(fill="both", expand=True)
-        title = ttk.Frame(shell)
-        title.pack(fill="x")
-        ttk.Label(title, text="FC 온라인 감독모드 도우미", font=("Malgun Gothic", 19, "bold")).pack(side="left")
-        ttk.Label(title, textvariable=self.release_status, style="Detail.TLabel").pack(side="right")
-        head = ttk.Frame(shell, padding=(0, 12))
-        head.pack(fill="x")
-        ttk.Label(head, textvariable=self.status, style="Status.TLabel", wraplength=910).pack(anchor="w")
-        ttk.Label(head, textvariable=self.progress).pack(anchor="w", pady=(3, 0))
-        ttk.Label(head, textvariable=self.info, style="Detail.TLabel").pack(anchor="w", pady=(4, 0))
-        bar = ttk.Frame(shell)
-        bar.pack(fill="x", pady=(0, 10))
-        self.start_button = self.button(bar, "시작  F9", self.start_manager, "Start.TButton")
-        self.stop_button = self.button(bar, "중지  F12", self.stop)
-        self.finish_button = self.button(bar, "이번 판까지만  F8", self.finish)
+        r.geometry(f"{min(1160,r.winfo_screenwidth()-40)}x{min(780,r.winfo_screenheight()-86)}")
+        r.minsize(1000, 640)
+        theme(r)
+        self.shell = Shell(self)
+        pages = self.shell.pages
+        tools = pages["도구 및 설정"]
+        bar = ttk.LabelFrame(tools, text="게임 도구", padding=14)
+        bar.pack(fill="x", pady=(0,16))
         self.capture_button = self.button(bar, "FC 화면 저장", self.capture)
         self.bp_button = self.button(bar, "BP 강화 보호 100%", lambda: self.launch("bp"))
-        tabs = ttk.Notebook(shell)
-        tabs.pack(fill="both", expand=True)
-        pages = {}
-        for name in ("진행 설정", "훈련코치", "자동 시작", "Discord 알림", "전적", "GitHub 자료", "실행 기록"):
-            pages[name] = ttk.Frame(tabs, padding=8)
-            tabs.add(pages[name], text=name)
         self.general_page(pages["진행 설정"])
         self.coach = build_coach_page(pages["훈련코치"], self.data,
                                       lambda rows, limit: self.launch("coach", (rows, limit)))
+        self.profiles = Profiles(pages["프로필"], self)
+        self.shell.profile.configure(textvariable=self.profiles.name, width=13)
+        self.analysis = AnalysisPage(pages["경기 분석"], self)
+        self.nexon = NexonPage(pages["넥슨 분석"], self)
         self.maintenance_page(pages["자동 시작"])
         build_discord_tab(pages["Discord 알림"], self.discord)
         build_github_tab(pages["GitHub 자료"], self.github)
         self.stats_page(pages["전적"])
         log_page = pages["실행 기록"]
+        ttk.Label(log_page, textvariable=self.info, style="Detail.TLabel", wraplength=750).pack(fill="x",pady=(0,10))
         self.logbox = tk.Text(log_page, height=8, bg=BG, fg=FG, wrap="word", state="disabled",
                               insertbackground=FG, font=("Malgun Gothic", 10))
         scroll = ttk.Scrollbar(log_page, command=self.logbox.yview)
         scroll.pack(side="right", fill="y")
         self.logbox.configure(yscrollcommand=scroll.set)
         self.logbox.pack(fill="both", expand=True)
-        footer = ttk.Frame(shell)
+        footer = ttk.LabelFrame(tools, text="프로그램 관리", padding=14)
         footer.pack(fill="x", pady=(8, 0))
         self.button(footer, "진단 폴더 열기", lambda: os.startfile(self.ctx.diagnostic))
         self.import_button = self.button(footer, "이전 설정 가져오기", self.import_settings)
@@ -231,6 +199,11 @@ class Desktop:
     def launch(self, kind, payload=None):
         if self.active or self.installing or self.closing:
             raise ValueError("진행 중인 작업을 먼저 중지하세요.")
+        if kind == "manager":
+            try:
+                self.profiles.save()
+            except (OSError, ValueError) as exc:
+                self.ctx.log(f"프로필 저장 보류 · {exc}")
         self.control.launch(kind, payload)
         self.active = kind
         self.status.set({"coach": "훈련코치 모집 중", "bp": "BP 보호 확인 중", "manager": "감독모드 준비 중",
@@ -305,6 +278,7 @@ class Desktop:
         can_start = idle or (self.active == "manager" and self.state["armed"] and not running)
         self.start_button.state(["!disabled"] if can_start else ["disabled"])
         self.coach.set_running(not idle)
+        self.profiles.refresh_state()
         for widget, enabled in ((self.stop_button, bool(self.active)), (self.finish_button, running),
                                 (self.capture_button, idle or running), (self.reward_button, running and not self.state["rewards_busy"]),
                                 (self.arm_button, (idle or running) and not self.state["armed"]),
@@ -315,10 +289,11 @@ class Desktop:
         reward_label = "기부·보상 확인 중" if self.state["rewards_busy"] else (
             "다음 경기 확인 예약 취소" if self.state["reward_pending"] else "다음 경기 후 기부·보상 확인")
         self.reward_button.configure(text=reward_label)
-        self.finish_button.configure(text="예약 취소  F8" if self.state["finish"] else "이번 판까지만  F8")
+        self.finish_button.configure(style="Start.TButton" if running else "TButton", text="예약 취소  F8" if self.state["finish"] else "이번 판까지만  F8")
 
     def display_snapshot(self, state):
         self.state = state
+        self.shell.update()
         s = state["session"]
         self.info.set(f"도우미 실행 후 {s['Count']}판 · {s['Win']}승 {s['Draw']}무 {s['Loss']}패"
                       f"     오늘 {state['today']['Count']}판 · 누적 {state['total']['Count']}판"
@@ -364,7 +339,7 @@ class Desktop:
     def show_notes(self):
         release = self.available_release
         notes = release.notes if release else (
-            "스코어가 흐린 경기 보상 화면도 승점 0·1·3점을 확인해 승·무·패를 읽습니다. 스코어와 승점이 다르면 확정하지 않으며, 확인 버튼을 누르기 전에 화면 전환을 기다립니다. 기존 미분류도 저장된 보상·로비 화면으로 재판독합니다. 경기 수는 유지하고 변경 전 전적과 목록을 진단 폴더의 repairs에 백업합니다.")
+            "4.0 · 감독모드 대시보드와 최근 경기, 10·20·50경기 분석, 넥슨 선수 기록, 프로필, Discord 종료 리포트를 추가했습니다.")
         messagebox.showinfo("변경 내용", notes, parent=self.root)
 
     def poll_updates(self):
@@ -399,9 +374,34 @@ class Desktop:
                 self.events.put(("update_error", str(exc)))
         threading.Thread(target=task, name="FC update", daemon=True).start()
 
+    def review_matches(self, matches):
+        from .reconcile import proposals
+        if self.active or self.control.busy or self.github.busy or self.installing or self.closing:
+            self.nexon.status.set("진행 중인 작업을 마친 뒤 다시 조회하세요.")
+            return
+        stats = self.control.manager.stats
+        fixes = proposals(stats, matches)
+        if not fixes:
+            self.nexon.status.set("시간이 일치하는 미분류 경기가 없습니다.")
+            return
+        lines = [f"{info['local_time']}   →   {info['time'][11:]}   {info['score'][0]}–{info['score'][1]}"
+                 for info in fixes.values()]
+        prompt = (f"{matches[0]['nickname']} · {len(lines)}경기\n도우미 종료 시각 → 넥슨 시각 / 점수 (한국 시간)\n"
+                  + "\n".join(lines) + "\n\n모두 같은 계정의 동일한 경기인지 확인하세요. 전적을 백업하고 반영할까요?")
+        if not messagebox.askyesno("미분류 경기 보정", prompt, default="no", parent=self.root):
+            return
+        if self.active or self.control.busy or self.github.busy or self.installing or self.closing:
+            raise ValueError("진행 중인 작업을 마친 뒤 다시 조회하세요.")
+        before = len(stats.corrections)
+        stats._repair_unclassified(fixes)
+        self.display_snapshot(self.control.snapshot())
+        self.nexon.status.set(f"미분류 {len(stats.corrections)-before}경기 보정 완료 · 전체 판수 유지")
+
     def handle(self, name, value):
         if name == "snapshot":
             self.display_snapshot(value)
+        elif name == "nexon_matches":
+            self.invoke(lambda: self.review_matches(value))
         elif name == "log":
             self.add_log(value)
             if self.active == "coach":
@@ -460,7 +460,17 @@ class Desktop:
         except Exception as exc:
             self.status.set(f"상태 확인 오류 · {exc}")
         if self.closing and not self.control.busy:
+            # The worker queues its final report just before the done event.
+            if not self.events.empty():
+                self.root.after(30, self.poll)
+                return
+            if (self.discord.notifications or "personal" in self.discord.jobs) and monotonic() < self.flush_until:
+                self.discord.tick()
+                self.root.after(60, self.poll)
+                return
             self.discord.close()
+            for callback in self.root.tk.splitlist(self.root.tk.call("after", "info")):
+                self.root.tk.call("after", "cancel", callback)
             self.root.destroy()
             return
         self.root.after(60, self.poll)
@@ -469,6 +479,9 @@ class Desktop:
         if self.installing:
             self.status.set("업데이트 설치를 마친 뒤 종료할 수 있습니다.")
             return
+        if self.closing:
+            return
+        self.flush_until = monotonic() + 8
         self.closing = True
         self.github.close()
         self.control.stop()

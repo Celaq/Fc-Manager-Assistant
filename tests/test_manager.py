@@ -67,7 +67,7 @@ def client(ref):
 class Context:
     def __init__(self, root, assets, image):
         self.data, self.assets, self.image = root, assets, image
-        self.keys, self.notifications = [], []
+        self.keys, self.notifications, self.messages = [], [], []
         self.interrupted = False
 
     def capture(self):
@@ -80,6 +80,7 @@ class Context:
 
     def notify(self, title, message):
         self.notifications.append(title)
+        self.messages.append(message)
 
     def key(self, key):
         self.keys.append(key)
@@ -165,7 +166,7 @@ class ManagerRunTests(unittest.TestCase):
                 m.stop()
                 m.start(limit=limit)
                 m.result_counted = False
-                m.run_count = completed
+                m.run_stats.update(Count=completed, Draw=completed)
                 m.stats.session["Count"] = completed + 1
                 self.ctx.notifications.clear()
                 self.tick(0.6)
@@ -175,11 +176,31 @@ class ManagerRunTests(unittest.TestCase):
 
     def test_summary_distinguishes_current_run_from_program_total(self):
         self.manager.start()
-        self.manager.run_count = 20
+        self.manager.run_stats.update(Count=20, Win=20)
         self.manager.stats.session["Count"] = 25
         summary = self.manager.summary()
         self.assertIn("시작 후 20판", summary)
         self.assertIn("도우미 실행 후 25판", summary)
+
+    def test_end_report_uses_classified_run_results_and_coach_totals_once(self):
+        m = self.manager
+        m.reports.coach(True, 350, "고용 성공")
+        m.reports.coach(False, 50, "사용자 중지")
+        m.start()
+        for score in ((2, 1), (1, 1), (0, 1), None):
+            m._record_match(score, self.ctx.image)
+        m.resume_after_maintenance()
+        m.stop()
+        m.stop()
+        self.assertEqual(self.ctx.notifications.count("FC 감독모드 종료 리포트"), 1)
+        for detail in ("4판", "1승 1무 1패", "승률 33.3%", "미분류 1판", "코치 영입 1명 · 소모 400 CP", "사용자 중지"):
+            self.assertIn(detail, self.ctx.messages[-1])
+        m.start()
+        m._record_match(None, self.ctx.image)
+        m.stop("FC 온라인 종료")
+        for detail in ("이번 실행 1판", "승률 —", "미분류 1판", "코치 영입 0명 · 소모 0 CP", "FC 온라인 종료"):
+            self.assertIn(detail, self.ctx.messages[-1])
+        self.assertEqual(m.stats.session["Count"], 5)
 
     def test_real_reward_settles_scores_counts_once_and_stops_after_space(self):
         m = self.manager
@@ -195,7 +216,8 @@ class ManagerRunTests(unittest.TestCase):
         self.assertEqual(self.ctx.keys, ["space"])
         self.assertFalse(m.running)
         self.assertEqual((m.stats.total["Win"], m.run_count, m.current_rank), (1, 1, 3012))
-        self.assertIn("주차 목표점수 도달", self.ctx.notifications)
+        self.assertEqual(self.ctx.notifications, ["FC 감독모드 종료 리포트"])
+        self.assertIn("주차 목표점수 도달", self.ctx.messages[0])
         self.assertEqual(len(list((m.stats.diagnostics / "point_samples" / "full").glob("*.png"))), 1)
         self.assertEqual(MatchStats(self.ctx.data, self.ctx.log).total["Win"], 1)
         with self.assertRaises(ValueError):
@@ -334,7 +356,8 @@ class ManagerRunTests(unittest.TestCase):
         m._act(Recognition(tier, 10, 20, "강등"), self.ctx.image)
         self.assertEqual((m.run_count, m.stats.session["Unclassified"]), (1, 1))
         self.assertFalse(m.running)
-        self.assertIn("FC 감독모드 설정 1판 완료", self.ctx.notifications)
+        self.assertEqual(self.ctx.notifications, ["감독모드 강등", "FC 감독모드 설정 1판 완료"])
+        self.assertIn("강등 2회", self.ctx.messages[-1])
 
     def test_reward_then_levelup_and_tier_do_not_count_same_match_twice(self):
         from fc_manager.manager_vision import BUTTONS, LEVEL_UP, Recognition
@@ -442,6 +465,8 @@ class ManagerRunTests(unittest.TestCase):
         m._act(Recognition(lobby, 10, 20), self.ctx.image)
         m._act(Recognition(tier, 10, 20, "강등"), self.ctx.image)
         self.assertEqual(self.ctx.notifications, ["감독모드 승급", "감독모드 강등"])
+        m.stop()
+        self.assertIn("승급 1회 · 강등 1회", self.ctx.messages[-1])
 
     def test_unreadable_tier_saves_and_reports_evidence_before_advancing(self):
         frame = np.zeros((759, 1296, 3), dtype=np.uint8)
@@ -495,14 +520,15 @@ class ManagerRunTests(unittest.TestCase):
         m._park_result(-40)
         self.assertTrue(m.finish_after)
         self.assertTrue(m.toggle_finish())
-        self.assertIn("주차 최저점수 도달", self.ctx.notifications)
-        m.stop()
+        m._finish_match()
+        self.assertIn("주차 최저점수 도달", self.ctx.messages[-1])
         m.confirm_rank(3000)
         m.start(parking=True, target=3100)
         m._park_result(None)
         self.assertTrue(m.finish_after)
         self.assertIsNone(m.current_rank)
-        self.assertIn("주차 점수 판독 실패", self.ctx.notifications)
+        m._finish_match()
+        self.assertIn("주차 점수 판독 실패", self.ctx.messages[-1])
 
     def test_stalled_lobby_warns_once_and_new_action_recovers(self):
         m = self.manager

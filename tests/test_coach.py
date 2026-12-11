@@ -100,7 +100,16 @@ class RecruitmentTests(unittest.TestCase):
         self.assertIn("C 아래", result)
         self.assertIn("350 CP", result)
         ctx.notify.assert_called_once()
+        self.assertIn("코치 영입 1명 · 소모 350 CP", ctx.notify.call_args.args[1])
+        self.assertIn("조합 7", ctx.notify.call_args.args[1])
         ctx.report.assert_not_called()
+
+    def test_confirmation_click_without_success_does_not_claim_hire(self):
+        result, clicks, ctx = self.play([self.board]*3 + [self.confirm])
+        self.assertEqual(clicks, [(781, 416), (526, 389)])
+        self.assertIn("시간 초과", result)
+        ctx.notify.assert_called_once()
+        self.assertIn("코치 영입 0명 · 소모 300 CP", ctx.notify.call_args.args[1])
 
     def test_unverified_dialog_stops_before_payment(self):
         wrong = self.confirm.copy()
@@ -110,7 +119,8 @@ class RecruitmentTests(unittest.TestCase):
         self.assertEqual(clicks, [(781, 416)])
         with Image.open(ctx.report.call_args.args[1]) as im:
             self.assertEqual(im.size, (720, 428))
-        ctx.notify.assert_not_called()
+        ctx.notify.assert_called_once()
+        self.assertIn("코치 영입 0명", ctx.notify.call_args.args[1])
 
     def test_changed_board_is_rescanned_before_refresh_or_hire(self):
         frames = [self.empty]*2 + [self.board]*3 + [self.confirm, self.success]
@@ -158,7 +168,8 @@ class RecruitmentTests(unittest.TestCase):
         result, clicks, ctx = self.play([self.empty])
         self.assertIn("후보 변경 미확인", result)
         self.assertEqual(clicks, [(759, 479)])
-        ctx.notify.assert_not_called()
+        ctx.notify.assert_called_once()
+        self.assertIn("코치 영입 0명", ctx.notify.call_args.args[1])
 
     def test_ambiguity_or_150_cp_does_not_refresh(self):
         catalog = dict(self.catalog)
@@ -185,7 +196,8 @@ class RecruitmentTests(unittest.TestCase):
                 result, clicks, ctx = self.play([self.board])
                 self.assertIn(message, result)
                 self.assertEqual(clicks, expected_clicks)
-                ctx.notify.assert_not_called()
+                ctx.notify.assert_called_once()
+                self.assertIn("코치 영입 0명", ctx.notify.call_args.args[1])
 
 
 class PreferencesCatalogTests(unittest.TestCase):

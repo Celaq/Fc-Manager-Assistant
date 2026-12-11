@@ -9,7 +9,8 @@ from time import monotonic
 
 import numpy as np
 
-from .manager_stats import MatchStats, RESULT_NAMES, append_csv
+from .manager_stats import MatchStats, RESULT_NAMES, add_result, append_csv, record
+from .run_reports import RunReports
 from .manager_vision import (
     REWARD, Detector, RewardResult, is_reward, is_reward_summary,
     read_lobby_result, read_points, read_reward_result, read_score, reference_frame,
@@ -43,7 +44,9 @@ class Manager:
         self.detector = Detector(ctx.assets)
         self.stats = MatchStats(ctx.data, ctx.log)
         self.running = self.paused = self.parking = self.finish_after = False
-        self.action_count = self.pause_count = self.run_count = 0
+        self.action_count = self.pause_count = 0
+        self.reports = RunReports(ctx)
+        self._reset_run()
         self.limit = 0
         self.current_rank = self.starting_rank = self.rank_read_at = None
         self.status = "대기 중"
@@ -58,6 +61,16 @@ class Manager:
         self.result_reports = 0
         self.result_evidence = None
         self.lobby_baseline = None
+
+    @property
+    def run_count(self):
+        return self.run_stats["Count"]
+
+    def _reset_run(self):
+        self.run_stats = record()
+        self.run_results = []
+        self.tiers = {"승급": 0, "강등": 0}
+        self.parking_reason = ""
 
     def confirm_rank(self, points):
         if not isinstance(points, int) or not 1000 <= points <= 9999:
@@ -84,7 +97,7 @@ class Manager:
         self.current_rank = self.starting_rank if parking else None
         self.rank_read_at = None
         self.target, self.minimum, self.limit = target, minimum, limit
-        self.run_count = 0
+        self._reset_run()
         self.last_tier_notice = None
         self._reset_transient()
         self.due = self.clock() + 0.5
@@ -112,12 +125,22 @@ class Manager:
             self.resync = self.parking
             self.status = "점검 후 감독모드 로비 확인"
 
-    def stop(self, reason="사용자 중지"):
+    def _finish_match(self):
+        if self.parking_reason:
+            self.stop(self.parking_reason)
+        elif self.limit and self.run_count >= self.limit:
+            reason = f"설정 {self.limit}판 완료"
+            self.stop(reason, title=f"FC 감독모드 {reason}")
+        else:
+            self.stop("이번 판 완료")
+
+    def stop(self, reason="사용자 중지", *, title="FC 감독모드 종료 리포트"):
         if self.running:
             self.running = self.finish_after = self.paused = False
             self.pending = None
             self.status = f"중지 · {reason}"
             self.ctx.log(f"자동 진행을 중지했습니다. ({reason})")
+            self.reports.manager(title, self.run_stats, self.tiers, reason, self.current_rank, self.run_results)
 
     def toggle_finish(self):
         if self.running and not self.required_finish:
@@ -202,7 +225,7 @@ class Manager:
             reason = "주차 최저점수 도달"
         else:
             return False
-        self.ctx.notify(reason, f"현재 {self.current_rank}점")
+        self.parking_reason = reason
         self.ctx.log(reason)
         return True
 
@@ -213,7 +236,7 @@ class Manager:
         elif reading is None:
             self.current_rank, self.resync = None, True
             self.finish_after = self.required_finish = True
-            self.ctx.notify("주차 점수 판독 실패", "연속 판독에 실패해 이번 결과 후 중지합니다.")
+            self.parking_reason = "주차 점수 판독 실패"
             self.ctx.log("주차 점수 재판독 실패")
             if hasattr(self.ctx, "report"):
                 self.ctx.report("주차 점수 판독 실패")
@@ -327,7 +350,8 @@ class Manager:
         self.confirm_wait = None
         self.match_active = False
         self.match_seen = False
-        self.run_count += 1
+        self.run_stats = add_result(self.run_stats, result)
+        self.run_results.append(dict(outcome=result, score=score))
         if self.parking:
             self._park_result(reading)
         if self.limit and self.run_count >= self.limit:
@@ -335,9 +359,7 @@ class Manager:
         score_text = (f"{score[0]}:{score[1]}" if score is not None else
                       "미분류" if result == "unclassified" else RESULT_NAMES[result] + " · 스코어 미확인")
         self.ctx.log(f"경기 완료 {score_text} ({result}) · {self.summary()}")
-        if self.limit and self.run_count == self.limit:
-            self.ctx.notify(f"FC 감독모드 설정 {self.limit}판 완료", self.summary())
-        elif self.run_count % 20 == 0:
+        if not self.finish_after and self.run_count % 20 == 0:
             self.ctx.notify(f"FC 감독모드 {self.run_count}판 진행 알림", self.summary())
 
     def _lobby(self, image):
@@ -360,7 +382,7 @@ class Manager:
             self.current_rank, self.resync, self.resync_first = rank, False, None
             self.ctx.log(f"등급 복귀 후 현재 {rank}점 재확인")
             if self._check_limits():
-                self.stop("재확인 점수 조건 도달")
+                self.stop(self.parking_reason)
                 return True
         return not self.finish_after and self.on_lobby is not None and self.on_lobby()
 
@@ -423,7 +445,7 @@ class Manager:
                     self.ctx.log("경기 진행 후 감독모드 로비 복귀 확인 · 누락된 이번 경기 1판 집계")
                     self._record_match(None, image, fallback=True)
             if self.result_counted and self.finish_after:
-                self.stop(f"설정 {self.limit}판 완료" if self.limit and self.run_count >= self.limit else "이번 판 완료")
+                self._finish_match()
                 return
             if self._lobby(image):
                 return
@@ -447,7 +469,9 @@ class Manager:
             self._record_match(None, image, fallback=True)
         if match.tier in {"강등", "승급"} and self.last_tier_notice is None:
             self.last_tier_notice = match.tier
-            self.ctx.notify("감독모드 " + match.tier, self.summary())
+            self.tiers[match.tier] += 1
+            if not (button.file == "tier_result" and self.result_counted and self.finish_after):
+                self.ctx.notify("감독모드 " + match.tier, self.summary())
         if (
             button.file == "tier_result"
             and self.read_tier
@@ -501,11 +525,7 @@ class Manager:
         self.status = f"{button.label} · {button.action}"
         self.ctx.log(f"화면 인식 {self.status}")
         if (button == REWARD or button.file == "tier_result") and self.result_counted and self.finish_after:
-            self.stop(
-                f"설정 {self.limit}판 완료"
-                if self.limit and self.run_count >= self.limit
-                else "이번 판 완료"
-            )
+            self._finish_match()
 
     def _tick(self):
         now = self.clock()

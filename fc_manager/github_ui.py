@@ -5,9 +5,9 @@ import webbrowser
 
 
 def build_github_tab(parent, service):
-    panel = ttk.Frame(parent, padding=12)
+    panel = ttk.Frame(parent, padding=6)
     panel.pack(fill="both", expand=True)
-    settings = ttk.LabelFrame(panel, text="미분류 경기 자료 · 비공개 GitHub", padding=12)
+    settings = ttk.LabelFrame(panel, text="미분류 경기 자료 · 비공개 GitHub", padding=6)
     settings.pack(fill="x")
     settings.columnconfigure(1, weight=1)
     repository = StringVar(panel, value=service.repository)
@@ -49,16 +49,15 @@ def build_github_tab(parent, service):
         row=4, column=0, columnspan=2, sticky="w", pady=(10, 0))
     ttk.Label(settings, textvariable=active, wraplength=740, style="Detail.TLabel").grid(
         row=5, column=0, columnspan=2, sticky="w", pady=(5, 0))
-    help_box = ttk.LabelFrame(panel, text="처음 연결할 때", padding=12)
+    help_box = ttk.LabelFrame(panel, text="처음 연결할 때", padding=6)
     help_box.pack(fill="x", pady=(12, 0))
     text = ("1. 본인 계정에 Private 저장소를 만들고 README를 추가합니다.\n"
             "2. GitHub 토큰에서 해당 저장소만 선택하고 Contents를 Read and write로 설정합니다.\n"
-            "3. 위에 저장소 이름과 토큰을 입력한 뒤 연결 확인 및 저장을 누릅니다.\n\n"
+            "3. 저장소와 토큰 입력 후 연결 확인 및 저장을 누릅니다.\n"
             "버튼을 누르면 아직 보내지 않은 미분류 화면과 해당 경기 기록만 ZIP으로 전송합니다. "
             "한 번에 최대 100건이며 원본과 ZIP은 진단 폴더에 보관합니다. "
-            "전송 후 이 대화에서 확인을 요청하시면 됩니다. "
             "Codex의 GitHub 연결에도 해당 비공개 저장소 접근 권한이 필요합니다.")
-    ttk.Label(help_box, text=text, wraplength=750, justify="left").pack(anchor="w")
+    ttk.Label(help_box, text=text, wraplength=710, justify="left").pack(anchor="w")
     links = ttk.Frame(help_box)
     links.pack(fill="x", pady=(10, 0))
     ttk.Button(links, text="GitHub 저장소 만들기", command=lambda: webbrowser.open(

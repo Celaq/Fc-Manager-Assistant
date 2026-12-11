@@ -59,6 +59,7 @@ class Controller:
         stats = self.manager.stats
         return {"status": self.manager.status, "running": self.manager.running,
                 "finish": self.manager.finish_after, "count": self.manager.run_count,
+                "run_stats": dict(self.manager.run_stats),
                 "limit": self.manager.limit, "samples": stats.point_count,
                 "rewards_busy": bool(self.rewards.busy or self.rewards.pending),
                 "reward_pending": self.rewards.after_match is not None,
@@ -134,14 +135,14 @@ class Controller:
                 self.game.focus_game(on_wait=self.ctx.log)
                 with self.game.pin_client():
                     if kind == "coach":
-                        message = run_coach(self.ctx, *payload)
+                        message = run_coach(self.ctx, *payload, reports=self.manager.reports)
                     else:
                         success = BPProtection(self.ctx).run()
                         message = "BP 강화 보호 100% 확인 완료" if success else "BP 강화 보호 중지"
         except Exception as exc:
-            if kind == "manager" and self.manager.running and not self.ctx.stop_requested():
-                self.ctx.notify("FC 감독모드 프로그램 오류", f"{exc} · {self.manager.summary()}")
             operation = {"coach": "코치 모집", "bp": "BP 강화 보호", "capture": "화면 저장", "rank": "시작점수 판독"}
+            if kind == "manager" and self.manager.running:
+                operation["manager"] = "감독모드 프로그램 오류"
             message = ("작업을 중지했습니다." if self.ctx.stop_requested() else
                        f"{operation[kind]} · {exc}" if kind in operation else str(exc))
             if not self.ctx.stop_requested():
@@ -201,9 +202,9 @@ class Controller:
                 next_presence = now + 1
                 if presence.exited(present, now):
                     self.ctx.log("FC 온라인 프로세스 종료 감지")
-                    self.ctx.notify("FC 온라인 종료 감지", self.manager.summary())
                     self.rewards.reset()
                     if self.maintenance.armed:
+                        self.ctx.notify("FC 온라인 종료 감지", self.manager.summary())
                         self.maintenance.interrupted = self.manager.running
                     else:
                         self.manager.stop("FC 온라인 종료")

@@ -10,7 +10,8 @@ EMPTY = "선택 안 함"
 
 class CoachPage:
     def __init__(self, parent, data_dir, on_start, on_stop=None):
-        self.data_dir, self.on_start = data_dir, on_start
+        self.on_start = on_start
+        self.on_save = lambda rows, limit: save_preferences(data_dir, rows, limit)
         self.status = StringVar(parent, "새로 모집 50 CP · 고용 300 CP · 게임의 훈련 코치 모집 탭에서 시작하세요.")
         try:
             rows, limit = load_preferences(data_dir)
@@ -72,17 +73,30 @@ class CoachPage:
                 if trait == chosen[slot] or not combination_issue([*others, trait])
             ]
 
+    def preferences(self):
+        rows = [[TRAIT_IDS[box.get()] for box in boxes if box.get() != EMPTY] for boxes in self.boxes]
+        try:
+            limit = int(self.budget.get())
+        except ValueError as exc:
+            raise ValueError("CP 한도에 정수를 입력하세요.") from exc
+        validate_preferences(rows, limit)
+        return rows, limit
+
+    def apply_preferences(self, rows, limit):
+        for index, boxes in enumerate(self.boxes):
+            row = rows[index]
+            for slot, box in enumerate(boxes):
+                box.set(TRAITS[row[slot]] if slot < len(row) else EMPTY)
+            self.update_choices(index)
+        self.budget.set(str(limit))
+        self.set_status("계정에 저장된 조합과 CP 한도를 불러왔습니다.")
+
     def submit(self, start):
         try:
-            rows = [[TRAIT_IDS[box.get()] for box in boxes if box.get() != EMPTY] for boxes in self.boxes]
-            try:
-                limit = int(self.budget.get())
-            except ValueError as exc:
-                raise ValueError("CP 한도에 정수를 입력하세요.") from exc
-            validate_preferences(rows, limit)
+            rows, limit = self.preferences()
             if start and not any(rows):
                 raise ValueError("원하는 조합을 하나 이상 입력하세요.")
-            save_preferences(self.data_dir, rows, limit)
+            self.on_save(rows, limit)
             if start:
                 self.on_start(rows, limit)
             else:

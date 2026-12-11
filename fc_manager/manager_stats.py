@@ -262,7 +262,7 @@ class MatchStats:
             else:
                 _atomic_bytes(backup, data)
 
-    def _repair_unclassified(self):
+    def _repair_unclassified(self, approved=None):
         folder = self.diagnostics / "result_samples"
         index = folder / "samples.csv"
         if not index.is_file() or any(redirected(path) for path in (self.diagnostics, folder, index)):
@@ -291,6 +291,8 @@ class MatchStats:
                     or not row["today"].isdigit()
                     or not 0 < int(row["today"]) <= self.daily.get(day, record())["Count"]):
                 continue
+            if approved is not None and name not in approved:
+                continue
             path = folder / name
             if not path.is_file() or redirected(path) or path.stat().st_size > 8 * 1024 * 1024:
                 continue
@@ -298,6 +300,14 @@ class MatchStats:
                 data = path.read_bytes()
                 with Image.open(io.BytesIO(data)) as frame:
                     if frame.format != "PNG" or frame.width > 5120 or frame.height > 2880:
+                        continue
+                    if approved is not None:
+                        item = approved[name]
+                        digest = hashlib.sha256(data).hexdigest()
+                        if (item["digest"] == digest and row["time"] == item["local_time"]
+                                and not any(old.get("api_id") == item["match_id"] for old in self.corrections.values())):
+                            candidates[name] = dict(day=day, outcome=item["outcome"], sha256=digest,
+                                                    api_id=item["match_id"], score=list(item["score"]))
                         continue
                     if frame.info.get("fc_manager.result_conflict"):
                         continue

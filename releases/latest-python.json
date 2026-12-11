@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "channel": "python-windows-x64",
-  "version": "3.4.5",
-  "url": "https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v3.4.5_win64.zip",
-  "sha256": "e967feed53d6f38d071b849aafe3ae181d284ed27e920cb816e5a913af226b23",
-  "notes": "경기 보상 화면의 승점 0·1·3점으로 흐린 스코어의 승무패를 판독합니다. 확인 버튼 전에 화면 전환을 기다리고, 읽을 수 있는 같은 경기 캡처를 보존합니다. 기존 미분류도 저장된 보상·로비 화면으로 재판독하며 경기 수와 원본 백업을 유지합니다. 서로 다른 결과 근거가 충돌하면 재실행 후에도 미분류를 유지합니다."
+  "version": "4.0.0",
+  "url": "https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v4.0.0_win64.zip",
+  "sha256": "9863fb0cfb28777b893eabb1f713d1c30328a79c97a61e4b40b809323987f04a",
+  "notes": "4.0 · 블랙·라임 대시보드, 최근 10·20·50경기 비교와 득실점 분석, 계정별 설정·코치 7개 조합, Discord 종료 리포트를 추가했습니다. 넥슨 분석(베타)은 개인 Open API 키로 최근 감독모드 경기와 선수별 기록을 조회합니다. 미분류 보정은 후보 확인 후 적용됩니다."
 }

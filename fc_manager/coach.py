@@ -11,6 +11,7 @@ from urllib.request import urlopen
 
 from PIL import Image
 
+from .run_reports import RunReports
 from coach_reader import vision
 from coach_reader.__main__ import CARDS, TRAITS, load_templates
 
@@ -177,6 +178,7 @@ class _Recruitment:
     def __init__(self, ctx, rows, limit):
         self.ctx, self.rows, self.limit = ctx, rows, limit
         self.spent = 0
+        self.hired = False
         self.board = None
         self.candidates = []
         self.before_refresh = None
@@ -248,7 +250,7 @@ class _Recruitment:
             return
 
         if self.spent + 350 > self.limit:
-            return f"새로 모집 후 고용할 CP 한도가 부족합니다. 사용 {self.spent} CP"
+            return "새로 모집 후 고용할 CP 한도가 부족합니다."
         issue = vision.refresh_issue(frame, self.templates)
         if issue:
             reason = f"새로 모집 버튼 판독 시간 초과 · {issue} 미확인"
@@ -273,12 +275,8 @@ class _Recruitment:
             if found("Success"):
                 card, row = self.selected
                 chosen = " + ".join(TRAITS[t] for t in self.rows[row-1])
-                message = f"조합 {row} · {chosen} · {CARDS[card]} 후보 · 이번 모집 총 {self.spent} CP"
-                try:
-                    self.ctx.notify("훈련코치 영입 완료", message)
-                except Exception as exc:
-                    self.ctx.log(f"훈련코치 영입 알림 실패 · {exc}")
-                return f"코치 고용 성공 · {message}"
+                self.hired = True
+                return f"코치 고용 성공 · 조합 {row} · {chosen} · {CARDS[card]} 후보"
             return
         if self.stage == "Confirm":
             if not found("Prompt"):
@@ -327,21 +325,21 @@ class _Recruitment:
                 return result
 
 
-def run_coach(ctx, rows, limit):
+def run_coach(ctx, rows, limit, *, reports=None):
     """Run on the automation worker. ctx.capture and ctx input must use the same FC client."""
     validate_preferences(rows, limit)
     if not any(rows):
         raise ValueError("원하는 조합을 하나 이상 입력하세요.")
     run = _Recruitment(ctx, rows, limit)
     try:
-        result = run.run()
+        reason = run.run()
     except _Stopped:
-        result = f"코치 모집 중지 · 사용 {run.spent} CP"
+        reason = "코치 모집 중지 · 사용자 중지"
     except Exception as exc:
         if ctx.stop_requested():
-            result = f"코치 모집 중지 · 사용 {run.spent} CP"
+            reason = "코치 모집 중지 · 사용자 중지"
         else:
-            result = f"코치 모집 중지 · {exc} · 사용 {run.spent} CP"
+            reason = f"코치 모집 중지 · {exc}"
             board = run.diagnostic
             crop = None if board is None else Image.fromarray(board[69:497, 120:840].astype("uint8"))
             capture_path = None
@@ -356,6 +354,8 @@ def run_coach(ctx, rows, limit):
                     capture_path = target
                 except OSError as error:
                     ctx.log(f"훈련코치 진단 화면 저장 실패 · {error}")
-            ctx.report(result, capture_path)
+            ctx.report(f"{reason} · 사용 {run.spent} CP", capture_path)
+    (reports or RunReports(ctx)).coach(run.hired, run.spent, reason)
+    result = f"{reason} · 사용 {run.spent} CP"
     ctx.log(result)
     return result

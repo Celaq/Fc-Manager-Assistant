@@ -83,6 +83,7 @@ def wheel_files(wheel):
 
 
 def app_files():
+    yield "fc_manager/pitch.png", (ROOT / "fc_manager/pitch.png").read_bytes()
     yield "launch.py", (HERE / "launch.py").read_bytes()
     for package in ("fc_manager", "coach_reader"):
         for src in sorted((ROOT / package).rglob("*")):
