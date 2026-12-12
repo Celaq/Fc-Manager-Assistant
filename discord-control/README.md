@@ -2,6 +2,14 @@
 
 서버 운영자가 Discord 앱 하나와 HTTPS 주소 하나를 설정하면 여러 사용자가 같은 봇을 쓸 수 있습니다. 각 PC는 바깥으로 HTTPS 요청을 보내므로 사용자 PC에 포트를 열 필요가 없습니다.
 
+## /연결 응답이 없을 때
+
+Mac 서버 3.3.4에서 임시 주소를 쓰면 Start_Discord_Server.command도 Setup_Discord.command로 이어집니다. 기존 터미널에서 Control+C를 누른 뒤 새 폴더에서 Setup_Discord.command를 실행하세요. 봇 토큰은 Mac에서만 입력하고 기존 웹훅을 유지하려면 Enter를 누르세요.
+
+설정 완료 후 터널이 종료되거나 30초 간격의 공개 주소 점검에서 HTTP 502 또는 530이 연속 3회 나오면 실행 중 최대 5회까지 복구를 시도합니다. 터미널 종료나 Mac 잠자기 중에는 동작하지 않습니다. 주소가 바뀌면 Discord에서 /연결을 다시 실행하고 새 링크를 Windows 도우미에 등록하세요.
+
+명령을 보낸 시점에 Mac에 `Discord /연결 · HTTP 200`이 찍히면 서버가 응답을 작성한 것입니다. 아무 기록도 없다면 터널과 Discord에 등록된 주소를 확인하세요. HTTP 401이면 Mac의 시계와 앱 공개 키를 확인하세요. 진단을 공유할 때 토큰, 연결 링크와 웹훅은 제외하세요.
+
 ## 설정 복구와 업데이트
 
 Mac 서버 v3.3.3부터 두 실행 파일이 `~/Library/Application Support/FC Manager Discord/server.env`를 함께 사용합니다. 이 폴더에는 연결 데이터베이스 `control.sqlite`도 있습니다. 새 ZIP은 별도 폴더에 압축을 풀어 실행하세요. 기존 설치 폴더는 연결 확인 후 정리할 수 있습니다.

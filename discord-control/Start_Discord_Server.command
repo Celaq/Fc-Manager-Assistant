@@ -13,6 +13,10 @@ config_file="$(node mac-config.mjs)"
 
 case "${1:-start}" in
     start)
+        if node --env-file="$config_file" -e 'process.exit(/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i.test(process.env.PUBLIC_ORIGIN) ? 0 : 1)'; then
+            echo '임시 주소를 다시 연결합니다.'
+            exec /bin/bash ./Setup_Discord.command
+        fi
         export FC_MAC_DEFAULT_DB="$HOME/Library/Application Support/FC Manager Discord/control.sqlite"
         echo "서버 시작 · 종료하려면 Control+C를 누르세요."
         exec node --env-file="$config_file" server.mjs

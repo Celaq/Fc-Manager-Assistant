@@ -1,14 +1,24 @@
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
-import {mkdirSync} from 'node:fs';
+import {mkdirSync,readFileSync} from 'node:fs';
 import {createServer} from 'node:http';
-import {askLocal, dataDir, loadConfig, saveConfig} from './mac-config.mjs';
+import {askLocal, configFile, dataDir, loadConfig, saveConfig} from './mac-config.mjs';
 import {join} from 'node:path';
 import {createInterface} from 'node:readline';
 import {setTimeout as delay} from 'node:timers/promises';
 import {parseEnv} from 'node:util';
 import {createRelay} from './server.mjs';
 
+const recovering=Number(process.argv[2])>0;
+let ready=false;
+let saved;
+function reconnect() {
+    if (readFileSync(configFile,'utf8')!==(saved ?? configText)) {
+        console.error('설정이 변경되어 자동 복구를 중단합니다.');
+        stop(1);
+    }
+    stop(75);
+}
 const configText=await loadConfig();
 const config=parseEnv(configText);
 const [token, webhook='']=(await Array.fromAsync(process.stdin)).join('').trimEnd().split(/\r?\n/).map(line=>line.trim());
@@ -36,6 +46,7 @@ async function startTunnel(localOrigin) {
         tunnel.once('close',(code,signal)=>{
             clearTimeout(timer);
             console.error('Cloudflare 터널 종료 · '+(signal ?? code)+' · '+edgeStatus);
+            if (ready || recovering) reconnect();
             stop(1);
         });
         for (const stream of [tunnel.stderr,tunnel.stdout]) {
@@ -72,7 +83,7 @@ async function checkRelay(origin,probe) {
     try {
         const response=await fetch(origin+probe,{redirect:'manual',signal:AbortSignal.timeout(4000)});
         if (response.ok && await response.text()===probe) return {ok:true,detail:'응답 확인'};
-        return {ok:false,detail:'예상과 다른 응답 HTTP '+response.status};
+        return {ok:false,status:response.status,detail:'예상과 다른 응답 HTTP '+response.status};
     } catch (error) {
         return {ok:false,detail:networkReason(error)};
     }
@@ -118,13 +129,33 @@ async function verifyEndpoint(origin,probe) {
     throw Error('연결 진단 · Mac 로컬 응답 확인 / '+edgeStatus+' / Mac의 공개 주소 조회 '+external.detail+' / Discord '+reason);
 }
 
+async function monitor(origin,probe) {
+    let failures=0;
+    for (;;) {
+        await delay(30000);
+        const check=await checkRelay(origin,probe);
+        if (check.ok) {
+            if (failures) console.log('공개 주소 응답 정상화');
+            failures=0;
+            continue;
+        }
+        // DNS failures on this Mac alone do not prove Discord lost its route.
+        failures=[502,530].includes(check.status) ? failures+1 : 0;
+        console.error('터널 점검 · '+check.detail+' · '+edgeStatus);
+        if (failures>=3) reconnect();
+    }
+}
+
 async function run() {
     const identity=await fetch(api,{headers:auth,signal:AbortSignal.timeout(15000)});
+    if (recovering && identity.status>=500) reconnect();
     if (!identity.ok) throw Error('Discord 앱 확인 실패 HTTP '+identity.status);
     const app=await identity.json();
     if (!/^\d{17,20}$/.test(app.id) || !/^[a-f0-9]{64}$/i.test(app.verify_key)) throw Error('앱 ID 또는 공개 키 확인 실패');
     if (config.DISCORD_APPLICATION_ID && config.DISCORD_APPLICATION_ID!==app.id) throw Error('기존 설정의 앱과 입력한 토큰의 앱이 다릅니다.');
     const previous=app.interactions_endpoint_url;
+    if (recovering && previous!==config.PUBLIC_ORIGIN+'/discord')
+        throw Error('Discord 주소가 변경되어 자동 복구를 중단합니다.');
     if (previous && (!/^https:\/\/[\w-]+\.trycloudflare\.com$/.test(config.PUBLIC_ORIGIN) || previous!==config.PUBLIC_ORIGIN+'/discord')) {
         const recoverable=/^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/discord$/.test(previous) &&
             (!config.PUBLIC_ORIGIN || config.PUBLIC_ORIGIN==='https://fc.example.com' ||
@@ -149,6 +180,8 @@ async function run() {
     const localCheck=await checkRelay(local,probe);
     if (!localCheck.ok) throw Error('연결 진단 · Mac 로컬 서버 응답 실패 · '+localCheck.detail);
     console.log('Mac 로컬 서버 응답 확인. Discord에서 공개 주소를 검증합니다.');
+    if (recovering && readFileSync(configFile,'utf8')!==configText)
+        throw Error('다른 창에서 설정이 변경되었습니다.');
     await verifyEndpoint(origin,probe);
     const endpoint=origin+'/discord';
     const updates={DISCORD_APPLICATION_ID:app.id, DISCORD_PUBLIC_KEY:app.verify_key, PUBLIC_ORIGIN:origin};
@@ -159,6 +192,12 @@ async function run() {
         text=line.test(text) ? text.replace(line,key+'='+value) : text+'\n'+key+'='+value+'\n';
     }
     saveConfig(text,configText);
+    saved=text;
+    if (recovering) {
+        ready=true;
+        console.log('터널 복구 완료 · Discord /연결로 Windows 연결 링크를 갱신하세요.');
+        return monitor(origin,probe);
+    }
     await new Promise((resolve,reject)=>{
         const child=spawn(process.execPath,['register.mjs'],{stdio:'inherit',env:{...process.env,
             DISCORD_APPLICATION_ID:app.id, DISCORD_GUILD_ID:config.DISCORD_GUILD_ID || '', DISCORD_BOT_TOKEN:token}});
@@ -167,6 +206,13 @@ async function run() {
     });
     const install='https://discord.com/oauth2/authorize?client_id='+app.id+'&scope=applications.commands&integration_type=0';
     console.log('설정 완료 · '+endpoint+'\n봇을 처음 추가할 때 열 주소: '+install+'\nDiscord에서 /연결을 실행하세요. 이 창을 닫으면 서버가 종료됩니다.');
+    ready=true;
     if (!previous && process.platform==='darwin') spawn('/usr/bin/open',[install],{stdio:'ignore'});
+    return monitor(origin,probe);
 }
-run().catch(err=>{console.error(err.message);stop(1);});
+run().catch(err=>{
+    console.error(err.message);
+    if (recovering && (err.name==='TimeoutError' || err.message==='fetch failed' ||
+        err.message.startsWith('Cloudflare 주소 발급 시간 초과'))) reconnect();
+    stop(1);
+});

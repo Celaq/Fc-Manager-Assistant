@@ -22,13 +22,22 @@ echo
 webhook=''
 IFS= read -r -s -p '운영자 오류 채널 웹훅 (입력 숨김, Enter로 기존 설정 유지): ' webhook || true
 echo
-if printf '%s\n%s\n' "$token" "$webhook" | node setup.mjs; then
-    exit 0
-else
-    status=$?
-    unset token webhook
-    if [[ -t 0 ]]; then
-        read -r -p '오류 내용이 위에 표시돼 있습니다. 종료하려면 Enter를 누르세요.' _ || true
+attempt=0
+while true; do
+    if printf '%s\n%s\n' "$token" "$webhook" | node setup.mjs "$attempt"; then
+        exit 0
+    else
+        status=$?
     fi
-    exit "$status"
-fi
+    if [[ "$status" != 75 || "$attempt" -ge 5 ]]; then
+        unset token webhook
+        if [[ -t 0 ]]; then
+            read -r -p '오류 내용이 위에 표시돼 있습니다. 종료하려면 Enter를 누르세요.' _ || true
+        fi
+        exit "$status"
+    fi
+    attempt=$((attempt+1))
+    pause=$((5 << (attempt-1)))
+    echo "터널 복구 $attempt/5 · ${pause}초 뒤 재시도합니다. 종료하려면 Control+C를 누르세요."
+    sleep "$pause"
+done
