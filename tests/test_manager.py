@@ -454,6 +454,27 @@ class ManagerRunTests(unittest.TestCase):
         self.assertEqual(self.ctx.notifications, ["감독모드 강등"])
         self.assertEqual(len(self.ctx.keys), 1)
 
+    def test_retention_alert_once_per_match_and_in_final_report(self):
+        from fc_manager.manager_vision import BUTTONS, Recognition
+        from fc_manager.windows_ocr import parse_tier
+
+        def show(name, text=""):
+            button = next(b for b in BUTTONS if b.file == name)
+            self.manager._act(Recognition(button, 10, 20, parse_tier([text])), self.ctx.image)
+
+        self.manager.start(limit=2)
+        show("skip")
+        show("tier_popup", "잔류 확정")
+        show("tier_result", "마스터 1부 잔류")
+        self.assertEqual(self.ctx.notifications, ["감독모드 잔류"])
+        self.assertEqual(self.manager.run_count, 1)
+        show("click_1")
+        show("skip")
+        show("tier_result", "마스터 1부 잔류")
+        self.assertEqual(self.ctx.notifications, ["감독모드 잔류", "FC 감독모드 설정 2판 완료"])
+        self.assertIn("승급 0회 · 강등 0회 · 잔류 2회", self.ctx.messages[-1])
+        self.assertEqual(self.manager.run_count, 2)
+
     def test_tier_alert_resets_for_new_match_even_if_result_was_missed(self):
         from fc_manager.manager_vision import BUTTONS, Recognition
         m = self.manager

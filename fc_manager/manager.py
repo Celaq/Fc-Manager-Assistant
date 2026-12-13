@@ -69,7 +69,7 @@ class Manager:
     def _reset_run(self):
         self.run_stats = record()
         self.run_results = []
-        self.tiers = {"승급": 0, "강등": 0}
+        self.tiers = {"승급": 0, "강등": 0, "잔류": 0}
         self.parking_reason = ""
 
     def confirm_rank(self, points):
@@ -178,7 +178,7 @@ class Manager:
         except OcrUnavailable as exc:
             self.tier_disabled = True
             self.ctx.log(f"한국어 OCR 인식 불가: {exc}")
-            self.ctx.notify("승급·강등 OCR 설정 필요", "Windows 한국어 광학 문자 인식을 설치해 주세요.")
+            self.ctx.notify("승급·강등·잔류 OCR 설정 필요", "Windows 한국어 광학 문자 인식을 설치해 주세요.")
             return ""
 
     def _stall(self, reason, image):
@@ -460,14 +460,14 @@ class Manager:
             if self.tier_wait is None or self.tier_wait[0] != button.file:
                 self.tier_wait = (button.file, now + 2)
             if now < self.tier_wait[1]:
-                self.status = "승급·강등 결과 재판독 중"
+                self.status = "승급·강등·잔류 결과 재판독 중"
                 self.due = now + 0.35
                 return
         self.tier_wait = None
         if button.file == "tier_result" and self.match_active and not self.result_counted:
             self.ctx.log("경기 진행 후 등급 결과 확인 · 누락된 이번 경기 1판 집계")
             self._record_match(None, image, fallback=True)
-        if match.tier in {"강등", "승급"} and self.last_tier_notice is None:
+        if match.tier in self.tiers and self.last_tier_notice is None:
             self.last_tier_notice = match.tier
             self.tiers[match.tier] += 1
             if not (button.file == "tier_result" and self.result_counted and self.finish_after):
@@ -485,11 +485,11 @@ class Manager:
             try:
                 directory.mkdir(parents=True, exist_ok=True)
                 image.save(path)
-                self.ctx.log(f"승급·강등 결과 미인식 · 진단 화면 저장 {path.name}")
+                self.ctx.log(f"승급·강등·잔류 결과 미인식 · 진단 화면 저장 {path.name}")
                 if hasattr(self.ctx, "report"):
-                    self.ctx.report("승급·강등 결과 판독 실패", path)
+                    self.ctx.report("승급·강등·잔류 결과 판독 실패", path)
             except OSError as exc:
-                self.ctx.log(f"승급·강등 진단 화면 저장 실패 · {exc}")
+                self.ctx.log(f"승급·강등·잔류 진단 화면 저장 실패 · {exc}")
             self.tier_samples += 1
             self.last_tier_sample = self.stats.session["Count"]
         if button.file == "click_1" and self._game_frame():

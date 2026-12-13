@@ -33,7 +33,7 @@ class RunReports:
         lines = [
             f"이번 실행 {row['Count']}판 · {row['Win']}승 {row['Draw']}무 {row['Loss']}패",
             f"승률 {rate} (분류 {classified}판 기준) · 미분류 {row['Unclassified']}판",
-            f"승급 {tiers['승급']}회 · 강등 {tiers['강등']}회",
+            f"승급 {tiers['승급']}회 · 강등 {tiers['강등']}회 · 잔류 {tiers['잔류']}회",
             f"직전 감독모드 리포트 이후 코치 영입 {self.hires}명 · 소모 {self.spent} CP",
         ]
         if results:
