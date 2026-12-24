@@ -15,6 +15,8 @@ KST = timezone(timedelta(hours=9))
 CLUB = {
     "LobbyHub": (452, 29, 17), "LobbyHubClose": (818, 27, 20),
     "LobbyHubCenter": (588, 235, 15), "LobbyClaimEnabled": (698, 96, 13),
+    "LobbyHubNeutral": (451, 27, 16), "LobbyHubCloseNeutral": (818, 28, 16),
+    "LobbyMatch": (748, 469, 12),
     "LobbyClaimDisabled": (693, 94, 5), "MissionNav": (211, 520, 16),
     "Hub": (451, 40, 16), "HubClose": (818, 41, 16), "HubCenter": (529, 236, 11),
     "ClaimEnabled": (701, 110, 13), "ClaimDisabled": (701, 110, 13),
@@ -22,6 +24,14 @@ CLUB = {
     "ClubTab": (598, 521, 25), "Club": (465, 27, 30), "Enabled": (752, 287, 21),
     "Disabled": (752, 287, 17), "Zero": (678, 465, 15), "Close": (819, 27, 30),
     "Reward": (459, 145, 18), "Confirm": (504, 383, 20),
+}
+# The lobby can display either purple or neutral header chrome. Reuse the
+# neutral match-hub artwork at the lobby coordinates, not a looser threshold.
+CLUB_FALLBACKS = {"LobbyHub": "LobbyHubNeutral", "LobbyHubClose": "LobbyHubCloseNeutral"}
+CLUB_TEMPLATE_OVERRIDES = {
+    "LobbyHubNeutral": ("club_Hub", None),
+    "LobbyHubCloseNeutral": ("club_HubClose", None),
+    "LobbyMatch": ("click_1", (84, 16)),
 }
 BP = {
     "Open": (492, 472, 12), "Label": (139, 343, 8), "Applied": (313, 340, 9),
@@ -53,14 +63,21 @@ class Markers:
         def present(name):
             if name not in readings:
                 readings[name] = self._find(frame, name)
+                if (not readings[name] and self.group == "club" and name in CLUB_FALLBACKS):
+                    readings[name] = self._find(frame, CLUB_FALLBACKS[name])
             return readings[name]
 
         return present
 
     def _find(self, frame, name):
         if name not in self.templates:
-            with Image.open(self.directory / f"{self.group}_{name}.png") as image:
-                self.templates[name] = np.asarray(image.convert("RGB"), dtype=np.int16)
+            file, size = (CLUB_TEMPLATE_OVERRIDES.get(name, (f"club_{name}", None))
+                          if self.group == "club" else (f"{self.group}_{name}", None))
+            with Image.open(self.directory / f"{file}.png") as image:
+                image = image.convert("RGB")
+                if size is not None:
+                    image = image.resize(size, Image.Resampling.BICUBIC)
+                self.templates[name] = np.asarray(image, dtype=np.int16)
         template = self.templates[name]
         x, y, threshold = self.regions[name]
         h, w = template.shape[:2]
@@ -126,8 +143,14 @@ def _club_step(stage, mark):
     return None
 
 
+def _mission_lobby(mark):
+    # A hover tooltip can cover the selected lobby-tab marker. Require both
+    # the manager exit icon and official-match button as independent evidence.
+    return mark("Lobby") or (mark("Exit") and mark("LobbyMatch"))
+
+
 def _mission_step(stage, mark):
-    if stage == "Open" and mark("Lobby") and mark("MissionNav"):
+    if stage == "Open" and _mission_lobby(mark) and mark("MissionNav"):
         return ("Claim", 228, 525)
     if stage in ("Claim", "Verify"):
         lobby = mark("LobbyHub") and mark("LobbyHubCenter") and mark("LobbyHubClose")
@@ -140,7 +163,7 @@ def _mission_step(stage, mark):
         if disabled and not enabled:
             return ("Return", 827, 37 if lobby else 50)
     if stage in ("Home", "Return") and not (mark("Hub") or mark("LobbyHub")):
-        if mark("Lobby"):
+        if _mission_lobby(mark):
             return "done"
         if stage == "Return" and mark("Menu"):
             return ("Home", 208, 161)
@@ -158,7 +181,7 @@ def _recovery_step(mark):
         return None
     if mark("Club"):
         return ("CloseClub", 827, 37) if mark("Close") else None
-    if mark("Lobby") and mark("Exit"):
+    if _mission_lobby(mark) and mark("Exit"):
         return "done"
     if mark("Menu"):
         return ("ReturnManager", 208, 161)
