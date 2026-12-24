@@ -2,9 +2,9 @@
 
 FC 온라인 감독모드의 화면을 인식해 진행을 보조하는 Windows 도우미입니다.
 
-## Windows Python 배포판 4.0.1
+## Windows Python 배포판 4.0.3
 
-[Windows x64 Python 배포판 다운로드](https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v4.0.1_win64.zip)
+[Windows x64 Python 배포판 다운로드](https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v4.0.3_win64.zip)
 
 [감독모드 화면](docs/dashboard-4.png) · [경기 분석 화면](docs/analysis-4.png) · 두 화면 모두 예시 전적입니다.
 

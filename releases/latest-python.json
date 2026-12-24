@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "channel": "python-windows-x64",
-  "version": "4.0.1",
-  "url": "https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v4.0.1_win64.zip",
-  "sha256": "0d2efc1305f3c96b26ac4505bf470026951ad8a51abb0fb93ca5e73c9607695a",
-  "notes": "감독모드 잔류 확정 시 Discord 알림을 보내고 종료 리포트에 잔류 횟수를 표시합니다."
+  "version": "4.0.3",
+  "url": "https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v4.0.3_win64.zip",
+  "sha256": "c33e1223de4c9f4e76d56fd0e9383302c1e9e383eb5b601a33db7c003a908cdd",
+  "notes": "미션 허브 화면 인식 수정 및 한국시간 자정 일일 판수 초기화, 20판 알림 변경. 기존 실행 판수 제한과 전적 유지."
 }
