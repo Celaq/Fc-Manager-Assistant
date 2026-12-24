@@ -19,7 +19,7 @@ class RunReports:
             "훈련코치 모집 종료 리포트", f"코치 영입 {int(hired)}명 · 소모 {spent} CP\n종료 사유 · {reason}"
         )
 
-    def manager(self, title, row, tiers, reason, rank=None, results=None):
+    def manager(self, title, row, tiers, reason, rank=None, results=None, *, today=None):
         if (
             reason == "사용자 중지"
             and not row["Count"]
@@ -36,6 +36,8 @@ class RunReports:
             f"승급 {tiers['승급']}회 · 강등 {tiers['강등']}회 · 잔류 {tiers['잔류']}회",
             f"직전 감독모드 리포트 이후 코치 영입 {self.hires}명 · 소모 {self.spent} CP",
         ]
+        if today is not None:
+            lines.insert(0, f"오늘 {today['Count']}판 · {today['Win']}승 {today['Draw']}무 {today['Loss']}패 · 미분류 {today['Unclassified']}판")
         if results:
             from .analysis import insights, summary
 
