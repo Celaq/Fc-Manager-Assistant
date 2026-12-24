@@ -1,0 +1,47 @@
+name: Verify and stage Windows 4.0.3
+on:
+  push:
+    branches: [fix/daily-match-v4.0.3]
+    paths:
+      - .github/workflows/stage-windows-4.0.3.yml
+
+permissions:
+  contents: write
+
+jobs:
+  stage:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/daily-match-v4.0.3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and verify package
+        shell: pwsh
+        run: |
+          python packaging/build_windows.py --cache "$env:RUNNER_TEMP/cache" --output "$env:RUNNER_TEMP/dist" --notes "미션 허브 화면 인식 수정 및 한국시간 자정 일일 판수 초기화, 20판 알림 변경. 기존 실행 판수 제한과 전적 유지."
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python packaging/verify_windows.py "$env:RUNNER_TEMP/dist"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Stage verified archive and manifest on candidate branch
+        shell: pwsh
+        run: |
+          if ((git rev-parse --abbrev-ref HEAD) -ne "fix/daily-match-v4.0.3") { throw "Wrong branch" }
+          $manifest = Get-Content "$env:RUNNER_TEMP/dist/latest-python.json" -Raw | ConvertFrom-Json
+          if ($manifest.version -ne "4.0.3") { throw "Wrong package version" }
+          $zip = "$env:RUNNER_TEMP/dist/FC_Manager_Python_v4.0.3_win64.zip"
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne $manifest.sha256) { throw "Digest mismatch" }
+          Copy-Item $zip "releases/FC_Manager_Python_v4.0.3_win64.zip"
+          Copy-Item "$env:RUNNER_TEMP/dist/latest-python.json" "releases/latest-python.json"
+          python -c "from pathlib import Path; p=Path('README.md'); t=p.read_text(encoding='utf-8'); assert '## Windows Python 배포판 4.0.1' in t; t=t.replace('## Windows Python 배포판 4.0.1', '## Windows Python 배포판 4.0.3', 1).replace('FC_Manager_Python_v4.0.1_win64.zip', 'FC_Manager_Python_v4.0.3_win64.zip', 1); p.write_text(t, encoding='utf-8')"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- README.md releases/latest-python.json releases/FC_Manager_Python_v4.0.3_win64.zip
+          git commit -m "Stage verified Windows 4.0.3 package and update manifest"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git push origin HEAD:refs/heads/fix/daily-match-v4.0.3
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
