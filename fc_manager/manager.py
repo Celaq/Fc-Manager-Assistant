@@ -9,6 +9,7 @@ from time import monotonic
 
 import numpy as np
 
+from . import manager_stats
 from .manager_stats import MatchStats, RESULT_NAMES, add_result, append_csv, record
 from .run_reports import RunReports
 from .manager_vision import (
@@ -67,6 +68,7 @@ class Manager:
         return self.run_stats["Count"]
 
     def _reset_run(self):
+        self.report_day = manager_stats.day_key()
         self.run_stats = record()
         self.run_results = []
         self.tiers = {"승급": 0, "강등": 0, "잔류": 0}
@@ -140,7 +142,8 @@ class Manager:
             self.pending = None
             self.status = f"중지 · {reason}"
             self.ctx.log(f"자동 진행을 중지했습니다. ({reason})")
-            self.reports.manager(title, self.run_stats, self.tiers, reason, self.current_rank, self.run_results)
+            self.reports.manager(title, self.run_stats, self.tiers, reason, self.current_rank,
+                                 self.run_results, today=self.stats.today)
 
     def toggle_finish(self):
         if self.running and not self.required_finish:
@@ -151,15 +154,23 @@ class Manager:
         return self.finish_after
 
     def summary(self):
-        s = self.stats.session
+        s, today = self.stats.session, self.stats.today
         info = (
-            f"시작 후 {self.run_count}판 · 도우미 실행 후 {s['Count']}판"
+            f"오늘 {today['Count']}판 ({today['Win']}승 {today['Draw']}무 {today['Loss']}패 · 미분류 {today['Unclassified']})"
+            f" · 시작 후 {self.run_count}판 · 도우미 실행 후 {s['Count']}판"
             f" ({s['Win']}승 {s['Draw']}무 {s['Loss']}패 · 미분류 {s['Unclassified']})"
-            f" · 오늘 {self.stats.today['Count']}판 · 전체 {self.stats.total['Count']}판"
+            f" · 전체 {self.stats.total['Count']}판"
         )
         if self.parking and self.current_rank is not None:
             info += f" · 랭킹 점수 {self.current_rank}점"
         return info
+
+    def _notify_day_rollover(self):
+        day = manager_stats.day_key()
+        if day != self.report_day:
+            self.report_day = day
+            today_count = self.stats.today["Count"]
+            self.ctx.notify(f"FC 감독모드 오늘 {today_count}판 · 일일 집계 시작", self.summary())
 
     def _game_frame(self):
         game = getattr(self.ctx, "game", None)
@@ -344,6 +355,7 @@ class Manager:
         if score is None and outcome is None and evidence:
             sample_image = evidence.image
             self.ctx.log(f"미분류 경기 · 확인 전 화면 보관 ({evidence.label})")
+        self._notify_day_rollover()
         result = self.stats.register(score, sample_image, outcome=outcome, conflict=conflict)
         self.result_counted, self.pending = True, None
         self.result_evidence = None
@@ -359,8 +371,9 @@ class Manager:
         score_text = (f"{score[0]}:{score[1]}" if score is not None else
                       "미분류" if result == "unclassified" else RESULT_NAMES[result] + " · 스코어 미확인")
         self.ctx.log(f"경기 완료 {score_text} ({result}) · {self.summary()}")
-        if not self.finish_after and self.run_count % 20 == 0:
-            self.ctx.notify(f"FC 감독모드 {self.run_count}판 진행 알림", self.summary())
+        today_count = self.stats.today["Count"]
+        if not self.finish_after and today_count and today_count % 20 == 0:
+            self.ctx.notify(f"FC 감독모드 오늘 {today_count}판 진행 알림", self.summary())
 
     def _lobby(self, image):
         if not self._game_frame():
@@ -606,6 +619,7 @@ class Manager:
         if self.ctx.stop_requested():
             self.stop()
             return
+        self._notify_day_rollover()
         if self.clock() < self.due:
             return
         from .windows import WindowUnavailable
