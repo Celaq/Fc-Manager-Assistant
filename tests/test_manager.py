@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import cv2
 import numpy as np
@@ -12,7 +12,7 @@ from PIL import Image
 
 from fc_manager import manager_patterns as p
 from fc_manager.manager import Manager
-from fc_manager.manager_stats import MatchStats
+from fc_manager.manager_stats import MatchStats, day_key, record
 from fc_manager.manager_vision import (
     Detector,
     bits,
@@ -155,11 +155,11 @@ class ManagerRunTests(unittest.TestCase):
         self.now += delta
         self.manager.tick()
 
-    def test_progress_alert_counts_from_start_and_merges_with_limit(self):
+    def test_progress_alert_counts_today_and_merges_with_limit(self):
         m = self.manager
         for completed, limit, expected in (
-                (18, 0, []), (19, 0, ["FC 감독모드 20판 진행 알림"]),
-                (39, 0, ["FC 감독모드 40판 진행 알림"]),
+                (18, 0, []), (19, 0, ["FC 감독모드 오늘 20판 진행 알림"]),
+                (39, 0, ["FC 감독모드 오늘 40판 진행 알림"]),
                 (19, 20, ["FC 감독모드 설정 20판 완료"]),
                 (4, 5, ["FC 감독모드 설정 5판 완료"])):
             with self.subTest(completed=completed, limit=limit):
@@ -168,11 +168,40 @@ class ManagerRunTests(unittest.TestCase):
                 m.result_counted = False
                 m.run_stats.update(Count=completed, Draw=completed)
                 m.stats.session["Count"] = completed + 1
+                m.stats.daily[day_key()] = record({"Count": completed, "Draw": completed})
                 self.ctx.notifications.clear()
                 self.tick(0.6)
                 self.tick(3.6)
                 self.tick(0.5)
                 self.assertEqual(self.ctx.notifications, expected)
+
+    def test_korean_midnight_resets_daily_notifications_but_not_run_or_total(self):
+        m = self.manager
+        with patch("fc_manager.manager_stats.day_key", return_value="2026-12-24") as day:
+            m.start(limit=45)
+            m.run_stats = record({"Count": 24, "Win": 24})
+            m.stats.daily[day.return_value] = record({"Count": 24, "Win": 24})
+            m.stats.total = record({"Count": 124, "Win": 124})
+            day.return_value = "2026-12-25"
+            self.tick(.1)
+            self.tick(.1)
+            self.assertEqual(self.ctx.notifications, ["FC 감독모드 오늘 0판 · 일일 집계 시작"])
+            self.assertEqual(m.run_count, 24)
+            self.assertEqual(m.stats.total["Count"], 124)
+            self.assertEqual(m.stats.today["Count"], 0)
+            self.assertEqual(m.limit, 45)
+            for _ in range(20):
+                m._record_match((1, 0), self.ctx.image)
+            self.assertEqual(self.ctx.notifications, ["FC 감독모드 오늘 0판 · 일일 집계 시작", "FC 감독모드 오늘 20판 진행 알림"])
+            self.assertEqual(m.run_count, 44)
+            self.assertEqual(m.stats.today["Count"], 20)
+            self.assertEqual(m.stats.daily["2026-12-24"]["Count"], 24)
+            m._record_match((1, 0), self.ctx.image)
+            self.assertTrue(m.finish_after)
+            m._finish_match()
+            self.assertIn("오늘 21판", self.ctx.messages[-1])
+            self.assertIn("이번 실행 45판", self.ctx.messages[-1])
+            self.assertEqual(m.stats.total["Count"], 145)
 
     def test_summary_distinguishes_current_run_from_program_total(self):
         self.manager.start()
