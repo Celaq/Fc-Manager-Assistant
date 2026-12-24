@@ -118,7 +118,7 @@ class Controller:
         if manual:
             mode = f"주차 모드 · 목표 {o.target}점" if o.parking else "일반 모드"
             limit = f"설정 {o.limit}판" if o.limit else "판수 제한 없음"
-            self.ctx.notify("FC 감독모드 시작", f"{mode} · {limit}")
+            self.ctx.notify("FC 감독모드 시작", f"{mode} · {limit}\n{self.manager.summary()}")
 
     def _work(self, kind, payload):
         message = ""
