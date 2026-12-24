@@ -78,6 +78,43 @@ class ExtrasTest(unittest.TestCase):
                           (782, 294), (543, 390), (827, 37), (208, 161)])
         self.assertFalse(self.flow.start_if_due(1, club=True, mission=True))
 
+    def test_neutral_lobby_hub_header_allows_claim_and_recovery(self):
+        # Existing neutral header/close glyphs at the lobby's higher position.
+        with assets_directory() as root:
+            markers = Markers(root, "club")
+            for state, stage, expected in (
+                ("LobbyClaimEnabled", "Claim", ("Verify", 740, 106)),
+                ("LobbyClaimDisabled", "Verify", ("Return", 827, 37)),
+            ):
+                frame = Image.new("RGB", (960, 540), (24, 24, 24))
+                for name, position in (("Hub", (451, 27)), ("HubClose", (818, 28)),
+                                       ("LobbyHubCenter", CLUB["LobbyHubCenter"][:2]),
+                                       (state, CLUB[state][:2])):
+                    with Image.open(root / "templates" / f"club_{name}.png") as template:
+                        frame.paste(template, position)
+                mark = markers.read(frame)
+                self.assertEqual(_mission_step(stage, mark), expected)
+                self.assertEqual(_recovery_step(mark), ("CloseLobbyHub", 827, 37))
+                # Header alone is insufficient for a reward click.
+                frame.paste((24, 24, 24), (588, 235, 621, 280))
+                self.assertIsNone(_mission_step(stage, markers.read(frame)))
+
+    def test_mission_opens_when_lobby_tab_is_covered_by_tooltip(self):
+        with assets_directory() as root:
+            markers = Markers(root, "club")
+            frame = Image.new("RGB", (960, 540))
+            for name in ("Exit", "MissionNav"):
+                with Image.open(root / "templates" / f"club_{name}.png") as template:
+                    frame.paste(template, CLUB[name][:2])
+            with Image.open(root / "templates" / "click_1.png") as template:
+                frame.paste(template.resize((84, 16), Image.Resampling.BICUBIC), (748, 469))
+            mark = markers.read(frame)
+            self.assertEqual(_mission_step("Open", mark), ("Claim", 228, 525))
+            self.assertEqual(_mission_step("Return", mark), "done")
+            self.assertEqual(_recovery_step(mark), "done")
+            frame.paste((0, 0, 0), (816, 27, 839, 47))
+            self.assertIsNone(_mission_step("Open", markers.read(frame)))
+
     def test_match_hub_layout_requires_unambiguous_enabled_state(self):
         base = {"Hub", "HubCenter", "HubClose"}
         read = lambda *names: (base | set(names)).__contains__
