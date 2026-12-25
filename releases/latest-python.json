@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "channel": "python-windows-x64",
-  "version": "4.0.3",
-  "url": "https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v4.0.3_win64.zip",
-  "sha256": "c33e1223de4c9f4e76d56fd0e9383302c1e9e383eb5b601a33db7c003a908cdd",
-  "notes": "미션 허브 화면 인식 수정 및 한국시간 자정 일일 판수 초기화, 20판 알림 변경. 기존 실행 판수 제한과 전적 유지."
+  "version": "4.0.4",
+  "url": "https://raw.githubusercontent.com/Celaq/Fc-Manager-Assistant/main/releases/FC_Manager_Python_v4.0.4_win64.zip",
+  "sha256": "2c20209ab3cef01388b73c3c0ca9252870350bbd2611316a237ed93bf1c13a17",
+  "notes": "무승부 판독 개선, 직전 로비 전적과 시즌 종료 누계를 비교해 마지막 경기 승무패 확인, 기존 미분류 보정 및 스코어 보존."
 }
