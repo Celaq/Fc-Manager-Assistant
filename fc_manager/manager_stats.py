@@ -319,6 +319,8 @@ class MatchStats:
             if reading:
                 candidates[name] = {"day": day, "outcome": reading.outcome,
                                     "sha256": hashlib.sha256(data).hexdigest()}
+                if getattr(reading, "score", None) is not None:
+                    candidates[name]["score"] = list(reading.score)
         if candidates:
             per_day = Counter(item["day"] for item in candidates.values())
             if (self.total["Unclassified"] < len(candidates)

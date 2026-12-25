@@ -138,7 +138,8 @@ def read_reward_result(frame):
             or not _reward_label(frame, patterns.REWARD_POINTS_SUFFIX)):
         return None
     observed = (frame[321:345, 1005:1021].min(axis=2) >= 110).ravel()
-    distances = sorted((np.count_nonzero(observed != bits(encoded, 384)), outcome)
+    distances = sorted((min(np.count_nonzero(observed != bits(sample, 384))
+                            for sample in (encoded, *patterns.REWARD_DIGIT_VARIANTS.get(outcome, ()))), outcome)
                        for outcome, encoded in patterns.REWARD_DIGITS.items())
     (best, outcome), (second, _) = distances[:2]
     if best > 14 or second - best < 12:
@@ -156,6 +157,7 @@ class LobbyResult:
     outcome: str
     played: int
     signature: bytes
+    tally: tuple[int, int, int] | None = None
 
 
 def _tile_color(region):
@@ -216,7 +218,50 @@ def read_lobby_result(frame):
     # lobby advanced after a game. Animated badges and the account header are excluded.
     division = np.packbits(frame[190:223, 220:560].min(axis=2) >= 140).tobytes()
     signature = hashlib.sha256(division + "/".join(results).encode("ascii")).digest()
-    return LobbyResult(results[-1], len(results), signature)
+    tally = tuple(results.count(outcome) for outcome in ("win", "draw", "loss"))
+    return LobbyResult(results[-1], len(results), signature, tally)
+
+
+def read_tier_tally(frame):
+    """Read the season's explicit W/D/L totals, never a single-match result."""
+    if frame.shape[:2] != (759, 1296):
+        return None
+    offsets = (0, 25, 51)
+    for x, header in ((700, patterns.TIERRESULT), (648, patterns.TIER_HEADER_CHAMPIONS)):
+        if not label_matches(frame, header):
+            continue
+        bar = frame[410:445, x+8:x+62].astype(np.int16)
+        r, g, b = bar.transpose(2, 0, 1)
+        if np.mean((b-r > 70) & (g-r > 40) & (b > 140)) < 0.3:
+            continue
+        ink = frame[382:396, x:x+67].min(axis=2) >= 140
+        static = ink.copy()
+        for off in offsets:
+            static[:, off:off+7] = False
+        if min(np.count_nonzero(static.ravel() != bits(sample, static.size))
+               for sample in patterns.TIER_TALLY_LABELS) > 8:
+            continue
+        counts = []
+        for pos, off in enumerate(offsets):
+            glyph = ink[:, off:off+7].ravel()
+            scores = sorted((np.count_nonzero(glyph != bits(sample, glyph.size)), digit)
+                            for digit, sample in patterns.TIER_TALLY_DIGITS[pos].items())
+            (best, digit), (second, _) = scores[:2]
+            if best > 4 or second - best < 4:
+                break
+            counts.append(digit)
+        if len(counts) == 3 and 1 <= sum(counts) <= 10:
+            return tuple(counts)
+    return None
+
+
+def tier_match_outcome(baseline, final):
+    """Only a verified pre-match lobby and exactly one added outcome can classify."""
+    if (baseline is None or baseline.tally is None or final is None
+            or baseline.played != sum(baseline.tally) or sum(final) != baseline.played + 1):
+        return None
+    delta = tuple(after - before for before, after in zip(baseline.tally, final))
+    return {(1, 0, 0): "win", (0, 1, 0): "draw", (0, 0, 1): "loss"}.get(delta)
 
 
 def read_points(frame):

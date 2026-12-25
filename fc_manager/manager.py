@@ -15,6 +15,7 @@ from .run_reports import RunReports
 from .manager_vision import (
     REWARD, Detector, RewardResult, is_reward, is_reward_summary,
     read_lobby_result, read_points, read_reward_result, read_score, reference_frame,
+    read_tier_tally, tier_match_outcome,
 )
 
 
@@ -325,15 +326,25 @@ class Manager:
         if match:
             self._act(match, image)
 
-    def _record_match(self, score, image, reading=None, *, fallback=False, outcome=None):
+    def _record_match(self, score, image, reading=None, *, fallback=False, outcome=None, tier=False):
         sample_image = image
         evidence = self.result_evidence
         if evidence and self.clock() - evidence.captured_at > 90:
             evidence = None
         conflict = ""
         if fallback and score is None:
-            lobby = read_lobby_result(reference_frame(image))
-            if lobby:
+            ref = reference_frame(image)
+            lobby = read_lobby_result(ref)
+            tier_outcome = tier_match_outcome(self.lobby_baseline, read_tier_tally(ref)) if tier else None
+            if tier_outcome:
+                outcome = tier_outcome
+                if evidence and evidence.reading and evidence.reading.outcome != outcome:
+                    conflict = f"reward={evidence.reading.outcome};tier={outcome}"
+                elif evidence and evidence.reading:
+                    sample_image, score = evidence.image, evidence.reading.score
+                else:
+                    self.ctx.log(f"등급 결과 · 직전 로비 전적 차이 {RESULT_NAMES[outcome]} 확인 · 스코어 미확인")
+            elif lobby:
                 outcome = lobby.outcome
                 if evidence and evidence.reading and evidence.reading.outcome != outcome:
                     conflict = f"reward={evidence.reading.outcome};lobby={outcome}"
@@ -352,7 +363,7 @@ class Manager:
         if conflict:
             self.ctx.log("경기 결과 근거 불일치 · 미분류 유지 · " + conflict)
             score = outcome = None
-        if score is None and outcome is None and evidence:
+        if score is None and outcome is None and evidence and (not tier or evidence.reading):
             sample_image = evidence.image
             self.ctx.log(f"미분류 경기 · 확인 전 화면 보관 ({evidence.label})")
         self._notify_day_rollover()
@@ -479,7 +490,7 @@ class Manager:
         self.tier_wait = None
         if button.file == "tier_result" and self.match_active and not self.result_counted:
             self.ctx.log("경기 진행 후 등급 결과 확인 · 누락된 이번 경기 1판 집계")
-            self._record_match(None, image, fallback=True)
+            self._record_match(None, image, fallback=True, tier=True)
         if match.tier in self.tiers and self.last_tier_notice is None:
             self.last_tier_notice = match.tier
             self.tiers[match.tier] += 1
@@ -520,6 +531,7 @@ class Manager:
                 self.result_counted = False
                 self.last_tier_notice = self.last_tier_sample = None
             elif button.file == "network_confirm":
+                self.lobby_baseline = None
                 self.match_active = False
                 self.match_seen = False
                 self.result_evidence = None
@@ -610,6 +622,7 @@ class Manager:
         self.resume_at = self.pending = self.resync_first = None
         self.confirm_wait = None
         self.result_evidence = None
+        self.lobby_baseline = None
         self.status = "FC 창 대기 중"
         self.due = self.clock() + 0.15
 
